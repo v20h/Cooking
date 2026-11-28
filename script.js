@@ -2,6 +2,7 @@ import { escapeHTML, formatTime, icon, initTheme, labels, recipeURL } from './co
 import { safeAssetURL } from './recipe-data.js';
 import { loadCatalogue, watchRecipeChanges } from './recipe-store.js';
 import { initAccount } from './account.js';
+import { openRecipeEditor } from './recipe-editor.js';
 
 const filterDefinitions = [
   ['country', 'Küche', [['normal', 'Klassisch'], ['asian', 'Asiatisch'], ['indian', 'Indisch'], ['italian', 'Italienisch'], ['mexican', 'Mexikanisch']]],
@@ -21,7 +22,7 @@ const randomButton = document.querySelector('#randomButton');
 const pagination = document.querySelector('#pagination');
 
 initTheme();
-initAccount();
+const account = initAccount();
 document.querySelectorAll('[data-icon]').forEach(element => { element.innerHTML = icon(element.dataset.icon); });
 document.querySelector('#filterGroups').innerHTML = filterDefinitions.map(([field, title, options]) => `
   <fieldset><legend>${title}</legend><div class="filter-options">${options.map(([value, label]) => `
@@ -170,3 +171,20 @@ async function initialize(refresh = false) {
 
 initialize();
 watchRecipeChanges(() => initialize(true));
+
+document.querySelector('#newRecipe').addEventListener('click', () => {
+  if (!account.isAdmin) return;
+  openRecipeEditor(null, {
+    isAdmin: () => account.isAdmin,
+    onAuthenticate: account.openLogin,
+    onSave(row) {
+      const activity = document.querySelector('#catalogueActivity');
+      const link = document.createElement('a');
+      link.className = 'text-link';
+      link.href = recipeURL(row);
+      link.textContent = 'Rezept öffnen';
+      activity.replaceChildren('Rezept erstellt. ', link);
+      initialize(true);
+    },
+  });
+});

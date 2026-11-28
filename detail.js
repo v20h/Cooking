@@ -72,7 +72,9 @@ function renderRecipe(recipe) {
   account.update(container);
   container.querySelector('#quickEdit').addEventListener('click', () => {
     if (!account.isAdmin) return;
-    openRecipeEditor(currentRow, { isAdmin: () => account.isAdmin, onSave: showSaved });
+    openRecipeEditor(currentRow, {
+      isAdmin: () => account.isAdmin, onAuthenticate: account.openLogin, onSave: showSaved,
+    });
   });
 }
 

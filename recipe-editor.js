@@ -9,12 +9,24 @@ let openEditor;
 export function editorIsOpen() { return Boolean(openEditor); }
 
 const quickFields = ['portions', 'prepTime'];
+const fullFields = Object.keys(recipeFields).filter(key => !quickFields.includes(key));
+const knownFields = new Set([...Object.keys(recipeFields), 'id', 'ingredients', 'instructions']);
 const rowLabels = { up: 'Zutat nach oben', down: 'Zutat nach unten', remove: 'Zutat entfernen' };
 
 function fieldMarkup(key) {
   const field = recipeFields[key];
+  if (field.boolean) return `<div class="editor-boolean">
+    <label class="work-checkbox"><input name="${key}" type="checkbox">${field.label}</label>
+    <button type="button" class="text-button" data-unset-boolean="${key}">Ohne Angabe</button>
+  </div>`;
+  if (field.choices) return `<label class="work-field">${field.label}<select name="${key}" ${field.required ? 'required' : ''}>
+    <option value="">Auswählen</option>${Object.entries(field.choices).map(([value, label]) => `<option value="${escapeHTML(value)}">${escapeHTML(label)}</option>`).join('')}
+  </select></label>`;
+  const suggestions = field.suggestions?.map(value => `<option value="${escapeHTML(value)}"></option>`).join('');
   return `<label class="work-field">${field.label}<input name="${key}" type="${field.number ? 'number' : 'text'}"
-    ${field.number ? 'min="0" step="1" inputmode="numeric"' : ''}${field.max ? ' maxlength="' + field.max + '"' : ''}></label>`;
+    ${field.number ? 'min="0" step="1" inputmode="numeric"' : ''}${field.max ? ' maxlength="' + field.max + '"' : ''}
+    ${field.required ? 'required' : ''}${suggestions ? 'list="editorOptions-' + key + '"' : ''}></label>
+    ${suggestions ? `<datalist id="editorOptions-${key}">${suggestions}</datalist>` : ''}`;
 }
 
 function addIngredient(list, parts, source, isOriginal = true) {
@@ -49,38 +61,53 @@ function updateQuantityButtons(row) {
 
 function equal(left, right) {
   if (left === right) return true;
-  return JSON.stringify(left) === JSON.stringify(right);
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object'
+    || Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length
+    && keys.every(key => Object.hasOwn(right, key) && equal(left[key], right[key]));
 }
 
-export function openRecipeEditor(row, { onSave, isAdmin }) {
+export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
   if (openEditor) return;
-  let base = row.recipe;
-  let version = row.version;
+  const creating = !row;
+  const key = row?.recipe_key || crypto.randomUUID();
+  let base = row?.recipe ?? { name: '', category: 'normal', instructions: '', ingredients: [] };
+  let version = row?.version ?? null;
+  let full = creating;
   let busy = false;
   const dialog = document.createElement('dialog');
   dialog.className = 'work-dialog recipe-editor';
   dialog.setAttribute('aria-labelledby', 'editorTitle');
   dialog.innerHTML = `
-    <h2 id="editorTitle">Rezept bearbeiten</h2>
+    <h2 id="editorTitle">${creating ? 'Neues Rezept' : 'Rezept bearbeiten'}</h2>
     <form class="work-form">
       <fieldset class="editor-fields" aria-label="Rezept">
-        <p class="editor-note">Hier bearbeitest du die Originalmengen des Rezepts.</p>
+        ${creating ? '' : '<div class="work-actions"><p class="editor-note">Hier bearbeitest du die Originalmengen des Rezepts.</p><button type="button" class="text-button" data-full aria-expanded="false" aria-controls="fullRecipeFields">Alle Rezeptfelder bearbeiten</button></div>'}
+        <fieldset id="fullRecipeFields" class="editor-grid" ${full ? '' : 'hidden'}><legend>Rezeptdetails</legend>
+          ${fullFields.map(fieldMarkup).join('')}
+        </fieldset>
         <fieldset class="editor-grid"><legend>Rezeptangaben</legend>${quickFields.map(fieldMarkup).join('')}</fieldset>
         <fieldset><legend>Zutaten</legend>
           <ol class="ingredient-edit-list"></ol>
           <button type="button" class="button" data-add-ingredient>Zutat hinzufügen</button>
         </fieldset>
-        <label class="work-field">Zubereitung<textarea name="instructions" rows="7"></textarea></label>
+        <label class="work-field">Zubereitung<textarea name="instructions" rows="7" ${creating ? 'required' : ''}></textarea></label>
+        <details data-extra-details ${full ? '' : 'hidden'}>
+          <summary>Weitere Rezeptfelder (JSON)</summary>
+          <label class="work-field"><span class="sr-only">Weitere Rezeptfelder (JSON)</span><textarea name="extra" rows="5" spellcheck="false"></textarea></label>
+        </details>
       </fieldset>
       <div class="editor-save">
         <p class="work-status" role="status" aria-live="polite"></p>
         <div class="work-actions" data-conflict hidden>
-          <a class="text-link" href="${escapeHTML(recipeURL(row))}" target="_blank" rel="noopener noreferrer">Aktuelles Rezept ansehen</a>
+          ${row ? `<a class="text-link" href="${escapeHTML(recipeURL(row))}" target="_blank" rel="noopener noreferrer">Aktuelles Rezept ansehen</a>` : ''}
           <button class="button" type="button" data-reconcile>Änderungen abgleichen</button>
         </div>
         <div class="work-actions">
           <button class="button primary-button" type="submit">Speichern</button>
           <button class="button" type="button" data-cancel>Abbrechen</button>
+          <button class="text-button" type="button" data-authenticate hidden>Erneut anmelden</button>
         </div>
       </div>
     </form>`;
@@ -91,30 +118,68 @@ export function openRecipeEditor(row, { onSave, isAdmin }) {
   const submit = form.querySelector('[type=submit]');
   const cancel = form.querySelector('[data-cancel]');
   const conflict = form.querySelector('[data-conflict]');
+  const authenticate = form.querySelector('[data-authenticate]');
   const status = form.querySelector('[role=status]');
   let displayed;
 
-  function values(document) {
-    return {
-      portions: String(document.portions ?? ''),
-      prepTime: String(document.prepTime ?? ''),
-      instructions: document.instructions.replace(/\\n/g, '\n'),
-    };
+  function fieldValue(document, key) {
+    return recipeFields[key].boolean ? document[key] ?? null : String(document[key] ?? '');
+  }
+
+  function extras(document) {
+    return Object.fromEntries(Object.entries(document).filter(([key]) => !knownFields.has(key)));
   }
 
   function populate(document) {
-    displayed = values(base);
-    for (const [name, value] of Object.entries(values(document))) form.elements[name].value = value;
+    displayed = Object.fromEntries(Object.keys(recipeFields).map(key => [key, fieldValue(base, key)]));
+    displayed.instructions = base.instructions.replace(/\\n/g, '\n');
+    for (const key of Object.keys(recipeFields)) {
+      const input = form.elements.namedItem(key);
+      const value = fieldValue(document, key);
+      if (recipeFields[key].boolean) {
+        input.indeterminate = value === null;
+        input.checked = value === true;
+        input.toggleAttribute('data-explicitly-unset', Object.hasOwn(base, key) && !Object.hasOwn(document, key));
+      } else {
+        if (recipeFields[key].choices) {
+          input.querySelector('[data-legacy-option]')?.remove();
+          if (value && ![...input.options].some(option => option.value === value)) {
+            const legacy = new Option(value, value);
+            legacy.dataset.legacyOption = '';
+            input.add(legacy);
+          }
+        }
+        input.value = value;
+      }
+    }
+    form.elements.instructions.value = document.instructions.replace(/\\n/g, '\n');
+    form.elements.extra.value = JSON.stringify(extras(document), null, 2);
     list.replaceChildren();
     for (const text of document.ingredients) addIngredient(list, parts, text);
+    if (creating && !list.children.length) addIngredient(list, parts, '', false);
   }
 
   function draft() {
-    const recipe = { ...base };
-    for (const key of quickFields) {
-      const input = form.elements[key];
+    let recipe = { ...base };
+    if (full) {
+      let extra;
+      try { extra = JSON.parse(form.elements.extra.value || '{}'); } catch { throw new Error('Die weiteren Felder enthalten ungültiges JSON.'); }
+      if (!extra || typeof extra !== 'object' || Array.isArray(extra) || Object.keys(extra).some(key => knownFields.has(key))) {
+        throw new Error('Weitere Felder müssen ein JSON-Objekt ohne bereits vorhandene Formularfelder sein.');
+      }
+      recipe = { ...Object.fromEntries(Object.entries(base).filter(([key]) => knownFields.has(key))), ...extra };
+    }
+    for (const key of full ? [...quickFields, ...fullFields] : quickFields) {
+      const input = form.elements.namedItem(key);
+      if (recipeFields[key].boolean) {
+        const value = input.indeterminate ? null : input.checked;
+        if (value === displayed[key] && !input.hasAttribute('data-explicitly-unset')) continue;
+        if (value === null) delete recipe[key];
+        else recipe[key] = value;
+        continue;
+      }
       if (input.value === displayed[key]) continue;
-      if (input.value === '') delete recipe[key];
+      if (input.value === '' && !recipeFields[key].required) delete recipe[key];
       else recipe[key] = recipeFields[key].number ? input.valueAsNumber : input.value.trim();
     }
     const instructions = form.elements.instructions.value;
@@ -122,13 +187,19 @@ export function openRecipeEditor(row, { onSave, isAdmin }) {
     recipe.ingredients = [...list.children].flatMap(row => {
       const { original, isOriginal } = parts.get(row);
       const entries = Object.fromEntries([...row.querySelectorAll('[data-part]')].map(input => [input.dataset.part, input.value]));
+      if (!entries.name.trim() && (entries.amount.trim() || entries.unit.trim())
+        && (entries.name !== original.name || entries.amount !== original.amount || entries.unit !== original.unit)) {
+        throw new Error('Gib für jede Mengenangabe oder Einheit auch den Namen der Zutat ein.');
+      }
       const text = formatIngredient(entries, original);
       return text.trim() || (isOriginal && text === original.original) ? [text] : [];
     });
     return recipe;
   }
 
-  function dirty() { return !equal(base, draft()); }
+  function dirty() {
+    try { return !equal(base, draft()); } catch { return true; }
+  }
   function beforeLeave(event) {
     if (!busy && !dirty()) return;
     event.preventDefault();
@@ -172,6 +243,22 @@ export function openRecipeEditor(row, { onSave, isAdmin }) {
   form.querySelector('[data-add-ingredient]').addEventListener('click', () => {
     addIngredient(list, parts, '', false).querySelector('input').focus();
   });
+  form.querySelector('[data-full]')?.addEventListener('click', event => {
+    full = true;
+    form.querySelector('#fullRecipeFields').hidden = false;
+    form.querySelector('[data-extra-details]').hidden = false;
+    event.currentTarget.setAttribute('aria-expanded', 'true');
+    event.currentTarget.hidden = true;
+    form.elements.namedItem('name').focus();
+  });
+  form.querySelectorAll('[data-unset-boolean]').forEach(button => button.addEventListener('click', () => {
+    const input = form.elements.namedItem(button.dataset.unsetBoolean);
+    input.checked = false;
+    input.indeterminate = true;
+    input.toggleAttribute('data-explicitly-unset', true);
+    input.focus();
+  }));
+  authenticate.addEventListener('click', () => onAuthenticate?.());
   cancel.addEventListener('click', tryClose);
   dialog.addEventListener('cancel', event => { event.preventDefault(); tryClose(); });
   dialog.addEventListener('close', () => {
@@ -182,10 +269,10 @@ export function openRecipeEditor(row, { onSave, isAdmin }) {
 
   form.querySelector('[data-reconcile]').addEventListener('click', async () => {
     if (busy || !isAdmin()) return;
-    const mine = draft();
-    setBusy(true);
     try {
-      const latest = await loadAdminRecipe(row.recipe_key);
+      const mine = draft();
+      setBusy(true);
+      const latest = await loadAdminRecipe(key);
       if (!latest || latest.deleted_at) {
         setStatus(status, 'Dieses Rezept liegt im Papierkorb. Stelle es wieder her, bevor du speicherst.', true);
         return;
@@ -199,7 +286,9 @@ export function openRecipeEditor(row, { onSave, isAdmin }) {
       }
       const merged = { ...latest.recipe };
       for (const key of changes) {
-        if (Object.hasOwn(mine, key)) merged[key] = mine[key];
+        if (Object.hasOwn(mine, key)) Object.defineProperty(merged, key, {
+          value: mine[key], writable: true, enumerable: true, configurable: true,
+        });
         else delete merged[key];
       }
       base = latest.recipe;
@@ -219,21 +308,25 @@ export function openRecipeEditor(row, { onSave, isAdmin }) {
     if (busy) return;
     if (!isAdmin()) {
       setStatus(status, 'Die Anmeldung ist abgelaufen. Deine Änderungen sind noch geöffnet.', true);
+      authenticate.hidden = false;
       return;
     }
-    const recipe = draft();
-    const errors = validateRecipe(recipe, { original: base });
+    let recipe;
+    try { recipe = draft(); } catch (error) { setStatus(status, error.message, true); return; }
+    const errors = validateRecipe(recipe, { original: base, creating });
     if (errors.length) { setStatus(status, errors.join(' '), true); return; }
     setBusy(true);
+    authenticate.hidden = true;
     setStatus(status, 'Speichert …');
     try {
-      const saved = await saveRecipe(row.recipe_key, recipe, version);
+      const saved = await saveRecipe(key, recipe, version);
       setBusy(false);
       dialog.close();
       announceRecipeChange(saved.recipe_key);
       onSave(saved);
     } catch (error) {
-      conflict.hidden = error?.code !== '40001';
+      conflict.hidden = creating || error?.code !== '40001';
+      authenticate.hidden = error?.code !== '42501';
       setStatus(status, error?.code === '40001'
         ? 'Das Rezept wurde auf einem anderen Gerät geändert. Dein Entwurf ist noch geöffnet.'
         : error?.code === '42501' ? 'Deine Anmeldung oder Berechtigung ist abgelaufen.'

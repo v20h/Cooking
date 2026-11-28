@@ -18,7 +18,8 @@
   </header>
   <main class="page-width">
     <section class="recipe-section" id="recipes" aria-labelledby="collectionTitle">
-      <div class="collection-heading"><h1 id="collectionTitle">Rezepte</h1><span id="recipeTotal" class="collection-total"></span></div>
+      <div class="collection-heading"><h1 id="collectionTitle">Rezepte</h1><div class="collection-actions"><button class="button" id="newRecipe" type="button" data-recipe-admin hidden>+ Neues Rezept</button><span id="recipeTotal" class="collection-total"></span></div></div>
+      <p class="work-status catalogue-activity" id="catalogueActivity" role="status"></p>
       <div class="search-toolbar">
         <label class="search-field"><span data-icon="search"></span><span class="sr-only">Rezepte durchsuchen</span><input type="search" id="mySearchbar" placeholder="Worauf hast du Appetit?" autocomplete="off"></label>
         <button class="button filter-button" id="toggleFilters" type="button" aria-controls="filterContainer" aria-expanded="false"><span data-icon="filter"></span>Filter<span id="filterCount" class="filter-count" hidden></span></button>

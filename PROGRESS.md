@@ -32,10 +32,12 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 
 6. Added mobile quick editing, ingredient rows, display-only portion scaling and field-level reconciliation for concurrent changes. Original ingredient strings round-trip unchanged.
 
+7. Extended the editor to all known fields, optional values and unknown JSON fields. Added new recipe creation with UUIDs and immediate catalogue refresh.
+
 ## Test results and setup
 
-Schema inventory, duplicate analysis, and existing image-path checks completed against latest GitHub main. Local PostgreSQL tests passed for the original collection, visitor and administrator permissions, stale saves, revision author and recovery. The migration dry-run found 515 eligible recipes and no malformed rows. Mock REST tests passed for pagination, reseeding and refusing changed data. Chromium passed the public workflows on the legacy source. Chromium with a mocked Supabase HTTP service passed paginated reads, both account roles, session persistence, logout and network-error retry. Ingredient unit tests and the mobile editing browser test passed, including save failure, draft preservation and concurrent edits. Hosted setup and end-to-end verification are pending because no Supabase project is configured.
+Schema inventory, duplicate analysis, and existing image-path checks completed against latest GitHub main. Local PostgreSQL tests passed for the original collection, visitor and administrator permissions, stale saves, revision author and recovery. The migration dry-run found 515 eligible recipes and no malformed rows. Mock REST tests passed for pagination, reseeding and refusing changed data. Chromium passed the public workflows on the legacy source. Chromium with a mocked Supabase HTTP service passed paginated reads, both account roles, session persistence, logout and network-error retry. Ingredient unit tests and the mobile editing browser test passed, including save failure, draft preservation and concurrent edits. Chromium passed full editing, creation, field preservation and new-recipe discovery against mocked HTTP. Hosted setup and end-to-end verification are pending because no Supabase project is configured.
 
 ## Next step
 
-Extend the same editor to all recipe fields and new recipe creation.
+Implement private image storage, previews and replacement, then add duplication.

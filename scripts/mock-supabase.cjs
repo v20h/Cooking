@@ -57,6 +57,17 @@ async function mockSupabase(context, sdkPath) {
       if (state.failSave) return send(400, { code: 'MOCK' });
       const { p_key, p_recipe, p_version } = request.postDataJSON();
       const row = rows.find(row => row.recipe_key === p_key);
+      if (p_version === null) {
+        const id = p_recipe.id || p_key;
+        if (rows.some(item => item.public_id === id)) return send(409, { code: '23505' });
+        const created = {
+          recipe_key: p_key, sort_order: (rows.at(-1)?.sort_order || 1000000) + 1,
+          public_id: id, legacy_name: null, version: 1, deleted_at: null,
+          updated_at: new Date().toISOString(), recipe: { ...p_recipe, id },
+        };
+        rows.push(created);
+        return send(200, created);
+      }
       if (!row || row.deleted_at || row.version !== p_version) return send(409, { code: '40001' });
       row.recipe = { ...p_recipe, id: row.public_id };
       row.version++;

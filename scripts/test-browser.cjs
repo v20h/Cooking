@@ -161,6 +161,60 @@ async function testQuickEdit(browser, origin) {
   }
 }
 
+async function testFullEditor(browser, origin) {
+  const context = await browser.newContext({ viewport: { width: 1024, height: 768 } });
+  const { mockSupabase } = require('./mock-supabase.cjs');
+  const state = await mockSupabase(context, process.env.SUPABASE_SDK_PATH);
+  try {
+    const page = await context.newPage();
+    await page.goto(origin);
+    await login(page, 'admin@example.test');
+    await page.locator('#newRecipe').click();
+    const editor = page.getByRole('dialog', { name: 'Neues Rezept' });
+    await editor.getByLabel('Rezeptname').fill('Karottensuppe vom Test');
+    await editor.getByLabel('Kategorie').selectOption('Airfryer');
+    await editor.getByLabel('Portionen', { exact: true }).fill('4');
+    await editor.getByLabel('Zubereitungszeit (Minuten)').fill('35');
+    await editor.getByLabel('Schwierigkeit').selectOption('easy');
+    await editor.getByLabel('Küche').selectOption('indian');
+    await editor.getByLabel('Gerichtstyp').selectOption('soup');
+    await editor.getByLabel('Hauptgericht').check();
+    await editor.getByLabel('Kochbuchseite').fill('12');
+    await editor.getByLabel('Bild (URL oder vorhandener Bildpfad)').fill(state.rows[0].recipe.image);
+    await editor.getByLabel('Zutat', { exact: true }).first().fill('Karotten');
+    await editor.getByLabel('Menge', { exact: true }).first().fill('4');
+    await editor.getByRole('button', { name: 'Zutat hinzufügen' }).click();
+    await editor.getByLabel('Zutat', { exact: true }).last().fill('Salz');
+    await editor.getByLabel('Menge', { exact: true }).last().fill('nach Geschmack');
+    await editor.getByRole('button', { name: 'Zutat nach oben' }).last().click();
+    await editor.getByLabel('Zubereitung', { exact: true }).fill('Schneiden.\nKochen.');
+    await editor.getByText('Weitere Rezeptfelder (JSON)').first().click();
+    await editor.getByLabel('Weitere Rezeptfelder (JSON)').fill('{"family":{"favourite":true}}');
+    await editor.getByRole('button', { name: 'Speichern' }).click();
+    await page.getByText(/Rezept erstellt/).waitFor();
+    assert.match(state.rows.at(-1).public_id, /^[a-z0-9-]{36}$/);
+    assert.deepEqual(state.rows.at(-1).recipe.ingredients, ['Salz: nach Geschmack', 'Karotten: 4']);
+    await page.locator('#mySearchbar').fill('Karottensuppe vom Test');
+    await page.locator('[data-category="Airfryer"]').click();
+    await page.locator('#toggleFilters').click();
+    await page.locator('#filterGroups input[value="indian"]').check();
+    await page.locator('#randomButton').click();
+    await page.getByRole('heading', { name: 'Karottensuppe vom Test' }).waitFor();
+    await page.getByRole('link', { name: 'Rezept öffnen' }).click();
+    await page.locator('#quickEdit').click();
+    await page.getByRole('button', { name: 'Alle Rezeptfelder bearbeiten' }).click();
+    await page.getByLabel('Kochbuchseite').fill('13');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await page.getByText('Rezept gespeichert.').waitFor();
+    assert.deepEqual(state.rows.at(-1).recipe.family, { favourite: true });
+    assert.equal(state.rows.at(-1).recipe.page, 13);
+    assert.equal(state.rows.at(-1).recipe.mainDish, true);
+    console.log('Chromium: creation, ordering, full editing, unknown fields, new-recipe search and filters passed.');
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -171,6 +225,7 @@ async function main() {
       if (process.env.SUPABASE_SDK_PATH) {
         await testAuth(browser, origin);
         await testQuickEdit(browser, origin);
+        await testFullEditor(browser, origin);
       }
       console.log('Chromium: 515 recipes, images, duplicate URLs, pagination, search, filters, random, and mobile dark mode passed.');
     } finally {

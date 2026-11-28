@@ -243,6 +243,12 @@ button:disabled { opacity: .35; cursor: default; }
 .editor-fields { display: grid; gap: 18px; }
 .editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .editor-note { color: var(--muted); font-size: 14px; margin: 0; }
+.editor-boolean { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.work-checkbox { display: inline-flex; align-items: center; min-height: 44px; gap: 8px; font-size: 14px; cursor: pointer; }
+.work-checkbox input { width: 18px; height: 18px; accent-color: var(--green); }
+.editor-fields summary { min-height: 44px; display: list-item; padding-block: 10px; cursor: pointer; color: var(--green); }
+.collection-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 14px; }
+.catalogue-activity { margin-bottom: 8px; }
 .editor-save { position: sticky; bottom: 0; background: var(--surface); padding-block: 10px 4px; display: grid; gap: 8px; border-top: 1px solid var(--border); }
 .ingredient-edit-list { list-style: none; padding: 0; margin: 0 0 10px; }
 .ingredient-edit-row {

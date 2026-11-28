@@ -35,6 +35,11 @@ export function initAccount() {
   const submit = form.querySelector('[type=submit]');
   const status = form.querySelector('[role=status]');
   button.hidden = false;
+  controls.openLogin = () => {
+    if (dialog.open) return;
+    setStatus(status);
+    dialog.showModal();
+  };
 
   function showAccess(nextSession, nextAdmin) {
     session = nextSession;
@@ -76,8 +81,7 @@ export function initAccount() {
 
   button.addEventListener('click', async () => {
     if (!session) {
-      setStatus(status);
-      dialog.showModal();
+      controls.openLogin();
       return;
     }
     button.disabled = true;
