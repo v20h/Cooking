@@ -61,16 +61,22 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 - In the browser preview, verified hosted sign-in, photo compression and upload, recipe creation, display-only portion scaling, a saved ingredient edit across reload, the original version in history, a narrow phone-width layout, and photo access after signing out. The configured production package passed inspection locally.
 - With the owner's authorization, moved **Kcooks Funktionstest – Karottensuppe** to the recoverable trash. Verified its retained row as an administrator and confirmed that it is hidden from the public API. An exact public readback matched all 515 original recipes after cleanup.
 - Release preflight confirmed the existing production site at `https://v20h.github.io/Cooking/` uses the branch-based Pages source from `main` at the repository root. The cutover guide now switches the source before merge. The Node, PostgreSQL and Chromium suites passed with the checked-in Supabase configuration enabled and browser tests isolated from the hosted service.
-- Pushed the feature branch and opened [draft pull request #1](https://github.com/v20h/Cooking/pull/1) for review. GitHub `main` remains at `cd245a7`.
+- Pushed the feature branch and opened [pull request #1](https://github.com/v20h/Cooking/pull/1) for review.
 - The signed-in non-administrator HTTP check passed. Only the isolated Auth test session had its editing access paused. It could browse recipes, received no trash or revision rows, and was denied direct inserts and the save and trash operations. Verified the original database function, owner and grants against the pre-test fingerprint, confirmed the session regained editing access, and signed it out.
+
+## Production deployment
+
+- Reran the Node, PostgreSQL, Chromium and production packaging checks. An exact public API readback still matched all 515 recipes.
+- Switched GitHub Pages to GitHub Actions with HTTPS enforced, merged pull request #1 at `9d5d5ecb15bd45e87c930ee601d27d357f6555c6`, and published it with [deployment run 46179950482](https://github.com/v20h/Cooking/actions/runs/46179950482).
+- The [live site](https://v20h.github.io/Cooking/) loaded all 515 recipes. Search, the sign-in form, a named legacy link for shared ID 25, and its existing photo worked. The catalogue and detail layouts fit a phone-width browser viewport. The public HTML and Supabase configuration matched the release, and the legacy JSON backup returned HTTP 404.
 
 ## Remaining work and limitations
 
-- Production activation and deployment remain pending. Check the published site on a physical phone after cutover.
+- Phone-width rendering was verified in the browser. A physical phone test has not been performed.
 - Active recipes reload on entry and when returning to the page. Open tabs in the same browser also receive change notifications. The site does not use cross-device push notifications.
 - Supabase-hosted images use five-minute signed URLs. Historical GitHub files and images were already public and remain in Git. An interrupted browser upload can leave an unused object if cleanup cannot run. The setup guide describes the reference audit and recovery procedure.
 - Existing sparsely populated recipes and atypical legacy field values were kept as supplied. Those records can be edited in place or explicitly imported.
 
-## Next step
+## Future deployments
 
-Follow the cutover steps in [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for draft pull request #1. Switch Pages to GitHub Actions before merging and check the published site on a physical phone once the workflow succeeds.
+Keep GitHub Pages set to GitHub Actions. After merging a verified release to `main`, dispatch the Pages workflow and check the published site. [SUPABASE_SETUP.md](SUPABASE_SETUP.md) records project setup, migration, deployment and recovery.
