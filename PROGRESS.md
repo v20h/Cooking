@@ -26,10 +26,12 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 
 3. Implemented the dry-run, repeat-safe migration and exact readback verification. The three shared IDs use independent row keys and preserve their names and ordering.
 
+4. Connected public browsing to paginated catalogue queries and single-recipe reads. Preserved ID-only and named legacy URLs and added cross-tab and foreground refresh.
+
 ## Test results and setup
 
-Schema inventory, duplicate analysis, and existing image-path checks completed against latest GitHub main. Local PostgreSQL tests passed for the original collection, visitor and administrator permissions, stale saves, revision author and recovery. The migration dry-run found 515 eligible recipes and no malformed rows. Mock REST tests passed for pagination, reseeding and refusing changed data. Hosted setup and end-to-end verification are pending because no Supabase project is configured.
+Schema inventory, duplicate analysis, and existing image-path checks completed against latest GitHub main. Local PostgreSQL tests passed for the original collection, visitor and administrator permissions, stale saves, revision author and recovery. The migration dry-run found 515 eligible recipes and no malformed rows. Mock REST tests passed for pagination, reseeding and refusing changed data. Chromium passed the public workflows on the legacy source. Hosted setup and end-to-end verification are pending because no Supabase project is configured.
 
 ## Next step
 
-Connect the public catalogue and detail page to the backend and add administrator authentication.
+Add the discreet administrator sign-in and persistent session controls.
