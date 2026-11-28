@@ -60,10 +60,11 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 - Granted the owner's confirmed application login editing access. Verified that exactly one administrator is allowlisted. Hosted SQL checks passed for that administrator's creation, ingredient updates, conflict detection, revision attribution, soft deletion, public visibility and recovery. The test transaction was rolled back and the active collection remains at 515.
 - In the browser preview, verified hosted sign-in, photo compression and upload, recipe creation, display-only portion scaling, a saved ingredient edit across reload, the original version in history, a narrow phone-width layout, and photo access after signing out. The configured production package passed inspection locally.
 - With the owner's authorization, moved **Kcooks Funktionstest – Karottensuppe** to the recoverable trash. Verified its retained row as an administrator and confirmed that it is hidden from the public API. An exact public readback matched all 515 original recipes after cleanup.
+- Release preflight confirmed the existing production site at `https://v20h.github.io/Cooking/` uses the branch-based Pages source from `main` at the repository root. The cutover guide now switches the source before merge. The Node, PostgreSQL and Chromium suites passed with the checked-in Supabase configuration enabled and browser tests isolated from the hosted service.
 
 ## Remaining work and limitations
 
-- A direct non-administrator API test with a separate signed-in test account and acceptance on a physical phone are pending. The configured feature branch is local. Production activation and deployment remain pending.
+- A direct non-administrator API test with a separate signed-in test account and acceptance on a physical phone are pending. Production activation and deployment remain pending.
 - Active recipes reload on entry and when returning to the page. Open tabs in the same browser also receive change notifications. The site does not use cross-device push notifications.
 - Supabase-hosted images use five-minute signed URLs. Historical GitHub files and images were already public and remain in Git. An interrupted browser upload can leave an unused object if cleanup cannot run. The setup guide describes the reference audit and recovery procedure.
 - Existing sparsely populated recipes and atypical legacy field values were kept as supplied. Those records can be edited in place or explicitly imported.

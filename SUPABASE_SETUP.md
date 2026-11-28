@@ -89,9 +89,10 @@ select count(*) as active_recipes from public.recipes where deleted_at is null;
 
 ## 6. Deploy to GitHub Pages
 
-1. After the hosted checks pass, commit only the now-enabled public configuration on the feature branch. Push the feature branch and open a pull request into `main`. Review it and merge once ready. Keep credentials, dumps and test data files outside the repository.
-2. In the GitHub repository, open **Settings → Pages**. Under **Build and deployment → Source**, select **GitHub Actions**. In **Actions → Deploy Kcooks to GitHub Pages**, run the workflow for `main`. The workflow publishes the frontend and existing media. It leaves the original JSON backup in the repository and out of the live site artifact. [GitHub Pages workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
-3. Open the URL shown under **Settings → Pages** on a phone and desktop. Confirm the catalogue, an old deep link, and administrator sign-in. From then on, recipe saves write directly to Supabase. Future frontend changes can be published with the same workflow.
+1. Commit the verified public configuration on the feature branch, push it, and open a pull request into `main` for review. Keep credentials, dumps and test data files outside the repository.
+2. After the pre-release checks pass, open **Settings → Pages** in the GitHub repository. Under **Build and deployment → Source**, select **GitHub Actions** before merging. The current branch-based source can start a build automatically when `main` changes. [GitHub Pages publishing sources](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+3. Merge the reviewed pull request and immediately open **Actions → Deploy Kcooks to GitHub Pages**. Run the workflow for `main` and check that it succeeds. The workflow publishes the frontend and existing media. The JSON backup stays in Git. [GitHub Pages workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+4. Open the URL shown under **Settings → Pages** on a phone and desktop. Confirm the catalogue, an old deep link, and administrator sign-in. Recipe saves write directly to Supabase. Publish future frontend changes with the same workflow.
 
 The original GitHub repository is public and its old JSON and images have already been public. Trash controls visibility in the current site and Supabase. The historical GitHub snapshot remains available.
 

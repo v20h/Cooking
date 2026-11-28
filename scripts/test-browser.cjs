@@ -8,6 +8,10 @@ async function testPublic(browser, origin) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error));
+  await page.route('**/supabase-config.js', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'export const supabaseConfig = { enabled: false };',
+  }));
   await page.goto(origin);
   await page.locator('.card').first().waitFor();
   assert.equal(await page.locator('.card').count(), 9);
