@@ -1,0 +1,75 @@
+const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
+const { resolve } = require('node:path');
+
+const origin = 'https://kcooks-test.supabase.co';
+const sdkURL = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js';
+const users = {
+  admin: { id: '00000000-0000-4000-8000-000000000001', email: 'admin@example.test', role: 'authenticated' },
+  visitor: { id: '00000000-0000-4000-8000-000000000002', email: 'visitor@example.test', role: 'authenticated' },
+};
+
+function jwt(user) {
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  return encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 }) + '.dGVzdA';
+}
+
+async function mockSupabase(context, sdkPath) {
+  const source = JSON.parse(await readFile(resolve(__dirname, '../rezepte.json'), 'utf8'));
+  const rows = source.flatMap((recipe, i) => recipe.id ? [{
+    recipe_key: 'legacy:' + (i + 1), sort_order: i + 1,
+    public_id: recipe.id, legacy_name: recipe.name, version: 1, deleted_at: null,
+    updated_at: '2026-11-28T12:00:00Z', recipe,
+  }] : []);
+  const state = { rows, failCatalogue: false, calls: [] };
+  await context.route('**/supabase-config.js', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: 'export const supabaseConfig = ' + JSON.stringify({
+      enabled: true, url: origin, publishableKey: 'sb_publishable_test',
+    }) + ';',
+  }));
+  await context.route(sdkURL, route => route.fulfill({
+    path: sdkPath, contentType: 'text/javascript', headers: { 'Access-Control-Allow-Origin': '*' },
+  }));
+  await context.route(origin + '/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    state.calls.push(url.pathname);
+    const headers = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Headers': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    };
+    const send = (status, value) => route.fulfill({ status, headers, ...(value === undefined ? {} : { json: value }) });
+    if (request.method() === 'OPTIONS') return send(204);
+    const authorization = request.headers().authorization;
+    const admin = Boolean(authorization?.startsWith('Bearer ') && JSON.parse(Buffer.from(authorization.split('.')[1] || 'e30', 'base64url')).sub === users.admin.id);
+    if (url.pathname === '/auth/v1/token') {
+      const email = request.postDataJSON()?.email;
+      const user = Object.values(users).find(candidate => candidate.email === email);
+      if (!user) return send(400, { error: 'invalid_grant', msg: 'Invalid login credentials' });
+      return send(200, { user, access_token: jwt(user), token_type: 'bearer', refresh_token: 'test-refresh', expires_in: 3600 });
+    }
+    if (url.pathname === '/auth/v1/logout') return send(204);
+    if (url.pathname === '/rest/v1/rpc/kcooks_is_admin') return send(200, admin);
+    if (url.pathname === '/rest/v1/recipe_catalogue' || url.pathname === '/rest/v1/recipes') {
+      const catalogue = url.pathname.endsWith('recipe_catalogue');
+      if (catalogue && state.failCatalogue) return send(400, { code: 'MOCK', message: 'Catalogue temporarily unavailable' });
+      const filter = url.searchParams;
+      const result = rows.filter(row => {
+        if ((catalogue || !admin || filter.get('deleted_at') === 'is.null') && row.deleted_at) return false;
+        if (filter.get('deleted_at') === 'not.is.null' && !row.deleted_at) return false;
+        return [...filter].every(([column, value]) => {
+          if (value.startsWith('eq.')) return (column === 'recipe->>name' ? row.recipe.name : row[column]) === value.slice(3);
+          if (value.startsWith('gt.')) return row[column] > Number(value.slice(3));
+          return true;
+        });
+      }).slice(0, Math.min(75, Number(filter.get('limit') || 75)));
+      return send(200, result);
+    }
+    assert.fail('Unexpected Supabase API call ' + url.pathname);
+  });
+  return state;
+}
+
+module.exports = { mockSupabase };

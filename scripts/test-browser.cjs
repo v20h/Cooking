@@ -64,6 +64,48 @@ async function testPublic(browser, origin) {
   await page.close();
 }
 
+async function testAuth(browser, origin) {
+  const context = await browser.newContext();
+  const { mockSupabase } = require('./mock-supabase.cjs');
+  const state = await mockSupabase(context, process.env.SUPABASE_SDK_PATH);
+  try {
+    const page = await context.newPage();
+    await page.goto(origin);
+    await page.locator('.card').first().waitFor();
+    assert.match(await page.locator('#recipeTotal').textContent(), /515/);
+    assert.ok(state.calls.filter(path => path === '/rest/v1/recipe_catalogue').length >= 8);
+    assert.match(await page.locator('.card').first().getAttribute('href'), /key=legacy/);
+    await page.goto(origin + '/detail.html?id=25&name=Ravioli-Lasagne+mit+Hackfleisch');
+    await page.getByRole('heading', { name: 'Ravioli-Lasagne mit Hackfleisch' }).waitFor();
+    async function login(email) {
+      await page.getByRole('button', { name: 'Anmelden' }).click();
+      await page.getByLabel('E-Mail').fill(email);
+      await page.getByLabel('Passwort').fill('test-password');
+      await page.getByRole('dialog').getByRole('button', { name: 'Anmelden' }).click();
+    }
+    await login('visitor@example.test');
+    await page.getByText('Dieses Konto hat keine Berechtigung zur Rezeptverwaltung.').waitFor();
+    await page.getByRole('button', { name: 'Schließen' }).click();
+    await page.getByRole('button', { name: 'Abmelden' }).click();
+    await login('admin@example.test');
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
+    await page.reload();
+    await page.getByRole('button', { name: 'Abmelden' }).waitFor();
+    await page.getByRole('button', { name: 'Abmelden' }).click();
+    await page.getByRole('button', { name: 'Anmelden' }).waitFor();
+    state.failCatalogue = true;
+    await page.goto(origin);
+    await page.getByRole('button', { name: 'Erneut versuchen' }).waitFor();
+    assert.equal(await page.locator('.card').count(), 0);
+    state.failCatalogue = false;
+    await page.getByRole('button', { name: 'Erneut versuchen' }).click();
+    await page.locator('.card').first().waitFor();
+    console.log('Chromium with mocked Supabase HTTP: server-capped pages, aliases, sign-in, allowlist, session retention, logout and retry passed.');
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -71,6 +113,7 @@ async function main() {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
     try {
       await testPublic(browser, origin);
+      if (process.env.SUPABASE_SDK_PATH) await testAuth(browser, origin);
       console.log('Chromium: 515 recipes, images, duplicate URLs, pagination, search, filters, random, and mobile dark mode passed.');
     } finally {
       await browser.close();

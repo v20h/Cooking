@@ -1,6 +1,7 @@
 import { escapeHTML, formatTime, icon, initTheme, labels, recipeURL } from './common.js';
 import { safeAssetURL } from './recipe-data.js';
 import { loadCatalogue, watchRecipeChanges } from './recipe-store.js';
+import { initAccount } from './account.js';
 
 const filterDefinitions = [
   ['country', 'Küche', [['normal', 'Klassisch'], ['asian', 'Asiatisch'], ['indian', 'Indisch'], ['italian', 'Italienisch'], ['mexican', 'Mexikanisch']]],
@@ -20,6 +21,7 @@ const randomButton = document.querySelector('#randomButton');
 const pagination = document.querySelector('#pagination');
 
 initTheme();
+initAccount();
 document.querySelectorAll('[data-icon]').forEach(element => { element.innerHTML = icon(element.dataset.icon); });
 document.querySelector('#filterGroups').innerHTML = filterDefinitions.map(([field, title, options]) => `
   <fieldset><legend>${title}</legend><div class="filter-options">${options.map(([value, label]) => `

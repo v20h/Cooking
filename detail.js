@@ -1,8 +1,10 @@
 import { escapeHTML, formatTime, icon, initTheme, labels } from './common.js';
 import { safeAssetURL } from './recipe-data.js';
 import { loadRecipe, watchRecipeChanges } from './recipe-store.js';
+import { initAccount } from './account.js';
 
 initTheme();
+initAccount();
 document.querySelector('#brandIcon').innerHTML = icon('leaf');
 const container = document.querySelector('#detailContainer');
 let currentRow;

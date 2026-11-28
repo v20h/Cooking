@@ -28,10 +28,12 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 
 4. Connected public browsing to paginated catalogue queries and single-recipe reads. Preserved ID-only and named legacy URLs and added cross-tab and foreground refresh.
 
+5. Added sign-in, sign-out, Supabase session persistence and an administrator permission check on both pages.
+
 ## Test results and setup
 
-Schema inventory, duplicate analysis, and existing image-path checks completed against latest GitHub main. Local PostgreSQL tests passed for the original collection, visitor and administrator permissions, stale saves, revision author and recovery. The migration dry-run found 515 eligible recipes and no malformed rows. Mock REST tests passed for pagination, reseeding and refusing changed data. Chromium passed the public workflows on the legacy source. Hosted setup and end-to-end verification are pending because no Supabase project is configured.
+Schema inventory, duplicate analysis, and existing image-path checks completed against latest GitHub main. Local PostgreSQL tests passed for the original collection, visitor and administrator permissions, stale saves, revision author and recovery. The migration dry-run found 515 eligible recipes and no malformed rows. Mock REST tests passed for pagination, reseeding and refusing changed data. Chromium passed the public workflows on the legacy source. Chromium with a mocked Supabase HTTP service passed paginated reads, both account roles, session persistence, logout and network-error retry. Hosted setup and end-to-end verification are pending because no Supabase project is configured.
 
 ## Next step
 
-Add the discreet administrator sign-in and persistent session controls.
+Build the mobile quick editor with a portion calculator that uses display-only scaled quantities.
