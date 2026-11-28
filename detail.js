@@ -1,4 +1,4 @@
-import { escapeHTML, formatTime, icon, initTheme, labels } from './common.js';
+import { escapeHTML, formatTime, icon, initTheme, labels, recipeURL } from './common.js';
 import { safeAssetURL } from './recipe-data.js';
 import { loadRecipe, watchRecipeChanges } from './recipe-store.js';
 import { initAccount, setStatus } from './account.js';
@@ -51,6 +51,7 @@ function renderRecipe(recipe) {
           <dl class="recipe-facts"><div><dt>Zubereitung</dt><dd>${icon('clock')}${formatTime(recipe.prepTime)}</dd></div><div><dt>Schwierigkeit</dt><dd>${escapeHTML(labels.level[recipe.level] || recipe.level || '–')}</dd></div><div><dt>Portionen</dt><dd>${escapeHTML(recipe.portions || '–')}</dd></div></dl>
           <div class="detail-actions"><a class="button primary-button" href="#preparation">Los geht’s ${icon('arrow')}</a><button class="button" id="wakeLockButton" type="button" aria-pressed="false" hidden>Display anlassen</button><button class="button" id="quickEdit" type="button" data-recipe-admin hidden>Rezept bearbeiten</button></div>
           <p class="wake-status" id="wakeStatus" role="status"></p>
+          <div class="detail-management" data-recipe-admin hidden><button class="text-button" id="duplicateRecipe" type="button">Rezept duplizieren</button></div>
           <p class="work-status" id="recipeActivity" role="status"></p>
         </div>
       </div>
@@ -76,6 +77,21 @@ function renderRecipe(recipe) {
     if (!account.isAdmin) return;
     openRecipeEditor(currentRow, {
       isAdmin: () => account.isAdmin, onAuthenticate: account.openLogin, onSave: showSaved,
+    });
+  });
+  container.querySelector('#duplicateRecipe').addEventListener('click', () => {
+    if (!account.isAdmin) return;
+    openRecipeEditor(null, {
+      copy: currentRow.recipe,
+      isAdmin: () => account.isAdmin,
+      onAuthenticate: account.openLogin,
+      onSave(row) {
+        const link = document.createElement('a');
+        link.className = 'text-link';
+        link.href = recipeURL(row);
+        link.textContent = 'Kopie öffnen';
+        container.querySelector('#recipeActivity').replaceChildren('Rezept dupliziert. ', link);
+      },
     });
   });
 }

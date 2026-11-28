@@ -209,6 +209,17 @@ async function testFullEditor(browser, origin) {
     assert.deepEqual(state.rows.at(-1).recipe.family, { favourite: true });
     assert.equal(state.rows.at(-1).recipe.page, 13);
     assert.equal(state.rows.at(-1).recipe.mainDish, true);
+    const original = structuredClone(state.rows.at(-1));
+    await page.getByRole('button', { name: 'Rezept duplizieren' }).click();
+    const copy = page.getByRole('dialog', { name: 'Rezept duplizieren' });
+    assert.equal(await copy.getByLabel('Rezeptname').inputValue(), original.recipe.name);
+    await copy.getByLabel('Rezeptname').fill('Familienrezept');
+    await copy.getByRole('button', { name: 'Speichern' }).click();
+    await page.getByRole('link', { name: 'Kopie öffnen' }).waitFor();
+    const cloned = state.rows.at(-1);
+    assert.notEqual(cloned.public_id, original.public_id);
+    assert.deepEqual(cloned.recipe, { ...original.recipe, id: cloned.public_id, name: 'Familienrezept' });
+    assert.deepEqual(state.rows.at(-2), original);
     console.log('Chromium: creation, ordering, full editing, unknown fields, new-recipe search and filters passed.');
   } finally {
     await context.close();

@@ -69,11 +69,12 @@ function equal(left, right) {
     && keys.every(key => Object.hasOwn(right, key) && equal(left[key], right[key]));
 }
 
-export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate, imageLibrary = loadCatalogue }) {
+export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate, imageLibrary = loadCatalogue, copy }) {
   if (openEditor) return;
   const creating = !row;
   const key = row?.recipe_key || crypto.randomUUID();
-  let base = row?.recipe ?? { name: '', category: 'normal', instructions: '', ingredients: [] };
+  const { id: originalID, ...duplicate } = copy ?? {};
+  let base = row?.recipe ?? (copy ? duplicate : { name: '', category: 'normal', instructions: '', ingredients: [] });
   let version = row?.version ?? null;
   let full = creating;
   let busy = false;
@@ -81,7 +82,7 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate, imageLi
   dialog.className = 'work-dialog recipe-editor';
   dialog.setAttribute('aria-labelledby', 'editorTitle');
   dialog.innerHTML = `
-    <h2 id="editorTitle">${creating ? 'Neues Rezept' : 'Rezept bearbeiten'}</h2>
+    <h2 id="editorTitle">${copy ? 'Rezept duplizieren' : creating ? 'Neues Rezept' : 'Rezept bearbeiten'}</h2>
     <form class="work-form">
       <fieldset class="editor-fields" aria-label="Rezept">
         ${creating ? '' : '<div class="work-actions"><p class="editor-note">Hier bearbeitest du die Originalmengen des Rezepts.</p><button type="button" class="text-button" data-full aria-expanded="false" aria-controls="fullRecipeFields">Alle Rezeptfelder bearbeiten</button></div>'}
