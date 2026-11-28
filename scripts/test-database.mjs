@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { prepareMigration } from './migrate-recipes.mjs';
 
 const modulePath = process.argv[2];
 const { PGlite } = await import(modulePath ? pathToFileURL(resolve(modulePath)).href : '@electric-sql/pglite');
@@ -45,14 +46,17 @@ try {
   }
   await db.query('insert into auth.users values ($1), ($2)', [admin, visitor]);
   await db.query('insert into public.recipe_admins values ($1)', [admin]);
-  const original = JSON.parse(await readFile(recipes, 'utf8')).filter(recipe => recipe.id);
+  const original = JSON.parse(await readFile(recipes, 'utf8'));
+  const migration = prepareMigration(original);
+  assert.deepEqual(migration.errors, []);
   await as('service_role');
   await db.query(`
-    insert into public.recipes (recipe_key, recipe, legacy_name)
-    select 'legacy:' || ordinality, document, document ->> 'name'
-    from jsonb_array_elements($1::jsonb) with ordinality as source(document, ordinality)
-  `, [JSON.stringify(original)]);
-  assert.equal(await value('select count(*)::int from public.recipes'), 515);
+    insert into public.recipes (recipe_key, sort_order, recipe, legacy_name)
+    select recipe_key, sort_order, recipe, legacy_name
+    from jsonb_to_recordset($1::jsonb) as source(recipe_key text, sort_order bigint, recipe jsonb, legacy_name text)
+  `, [JSON.stringify(migration.rows)]);
+  const stored = await db.query('select recipe_key, sort_order, recipe, legacy_name from public.recipes order by sort_order');
+  assert.deepEqual(stored.rows, migration.rows);
   assert.equal(await value("select count(*)::int from public.recipes where public_id = '25'"), 2);
 
   const save = 'select (public.kcooks_save_recipe($1, $2, $3)).version';
@@ -131,6 +135,7 @@ try {
   await assert.rejects(db.query(importSave, [importedKey, sparse]), { code: '42501' });
   await as('authenticated', admin);
   assert.equal(await value(importSave, [importedKey, sparse]), 1);
+  assert.ok(await value('select sort_order from public.recipes where recipe_key = $1', [importedKey]) >= 1000000);
   console.log('PostgreSQL: original collection, RLS, versioned writes, revision recovery and protected storage metadata passed.');
 } finally {
   await db.close();

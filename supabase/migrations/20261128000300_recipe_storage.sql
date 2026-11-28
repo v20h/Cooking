@@ -5,10 +5,10 @@ values ('recipe-media', 'recipe-media', false, 2097152, array['image/webp', 'ima
 on conflict (id) do update set
   public = excluded.public, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
 
-create index recipes_image_ref on public.recipes ((recipe ->> 'image'));
-create index revisions_image_ref on public.recipe_revisions ((recipe ->> 'image'));
+create index if not exists recipes_image_ref on public.recipes ((recipe ->> 'image'));
+create index if not exists revisions_image_ref on public.recipe_revisions ((recipe ->> 'image'));
 
-create function public.kcooks_can_read_media(p_name text)
+create or replace function public.kcooks_can_read_media(p_name text)
 returns boolean
 language sql stable security definer
 set search_path = ''
@@ -18,7 +18,7 @@ as $$
   );
 $$;
 
-create function public.kcooks_can_discard_media(p_name text)
+create or replace function public.kcooks_can_discard_media(p_name text)
 returns boolean
 language plpgsql security definer
 set search_path = ''
@@ -36,6 +36,10 @@ from public, anon, authenticated, service_role;
 grant execute on function public.kcooks_can_read_media(text) to anon, authenticated;
 grant execute on function public.kcooks_can_discard_media(text) to authenticated;
 
+drop policy if exists kcooks_media_read on storage.objects;
+drop policy if exists kcooks_media_upload on storage.objects;
+drop policy if exists kcooks_media_discard on storage.objects;
+
 create policy kcooks_media_read on storage.objects for select to anon, authenticated using (
   bucket_id = 'recipe-media' and public.kcooks_can_read_media(name)
 );
@@ -49,7 +53,7 @@ create policy kcooks_media_discard on storage.objects for delete to authenticate
 
 -- An upload must exist before it can be referenced. Deletion checks the same lock and
 -- considers active, deleted and historical recipe versions.
-create function kcooks_private.check_recipe_media()
+create or replace function kcooks_private.check_recipe_media()
 returns trigger
 language plpgsql security definer
 set search_path = ''
@@ -72,6 +76,7 @@ begin
 end;
 $$;
 revoke all on function kcooks_private.check_recipe_media() from public;
+drop trigger if exists check_recipe_media on public.recipes;
 create trigger check_recipe_media before insert or update of recipe on public.recipes
 for each row execute function kcooks_private.check_recipe_media();
 

@@ -1,6 +1,8 @@
+import { recipeFields } from './recipe-data.js';
+
 export const labels = {
-  category: { normal: 'Klassisch', Thermomix: 'Thermomix', Airfryer: 'Airfryer' },
-  level: { easy: 'Leicht', medium: 'Mittel', hard: 'Anspruchsvoll' },
+  category: recipeFields.category.choices,
+  level: recipeFields.level.choices,
 };
 
 export function escapeHTML(value = '') {

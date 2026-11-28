@@ -1,5 +1,6 @@
 import { escapeHTML, formatTime, icon, initTheme, labels, recipeURL } from './common.js';
 import { imageAttributes, loadVisibleImages } from './recipe-images.js';
+import { recipeFields } from './recipe-data.js';
 import { loadCatalogue, watchRecipeChanges } from './recipe-store.js';
 import { initAccount, setStatus } from './account.js';
 import { openRecipeEditor } from './recipe-editor.js';
@@ -7,8 +8,8 @@ import { openTrash } from './recipe-management.js';
 import { exportRecipes, openImport } from './recipe-transfer.js';
 
 const filterDefinitions = [
-  ['country', 'Küche', [['normal', 'Klassisch'], ['asian', 'Asiatisch'], ['indian', 'Indisch'], ['italian', 'Italienisch'], ['mexican', 'Mexikanisch']]],
-  ['type', 'Worauf hast du Lust?', [['pasta', 'Pasta'], ['rice', 'Reis'], ['pizza', 'Pizza'], ['artisanal', 'Selbstgemacht'], ['auflauf', 'Auflauf'], ['soup', 'Suppe'], ['curry', 'Curry'], ['meat', 'Fleisch & Fisch'], ['potato', 'Kartoffeln'], ['vegetable', 'Gemüse']]],
+  ['country', 'Küche', Object.entries(recipeFields.country.choices)],
+  ['type', 'Worauf hast du Lust?', Object.entries(recipeFields.type.choices)],
   ['dish', 'Auf dem Teller', [['mainDish', 'Hauptgericht'], ['sideDish', 'Beilage']]],
   ['level', 'Schwierigkeit', Object.entries(labels.level)],
   ['special', 'Unsere Klassiker', [['mittwochsklassiker', 'Mittwochsklassiker']]],
@@ -207,7 +208,7 @@ document.querySelector('#newRecipe').addEventListener('click', () => {
   openRecipeEditor(null, {
     isAdmin: () => account.isAdmin,
     onAuthenticate: account.openLogin,
-    imageLibrary: () => state.recipes,
+    imageLibrary: () => state.loaded ? state.recipes : loadCatalogue(),
     onSave(row) {
       const activity = document.querySelector('#catalogueActivity');
       const link = document.createElement('a');

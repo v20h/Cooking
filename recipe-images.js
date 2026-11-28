@@ -1,3 +1,4 @@
+import { setStatus } from './account.js';
 import { escapeHTML } from './common.js';
 import { safeAssetURL, storedImage } from './recipe-data.js';
 import { backend, backendEnabled, query } from './recipe-store.js';
@@ -119,4 +120,114 @@ export async function discardImage(image) {
   } catch {
     // The setup guide describes a maintenance check for files left after a lost connection.
   }
+}
+
+export function attachEditorImages(form, imageLibrary) {
+  const input = form.elements.image;
+  const file = form.elements.imageFile;
+  const preview = form.querySelector('[data-image-preview]');
+  const status = form.querySelector('[data-image-status]');
+  const clear = form.querySelector('[data-clear-file]');
+  const library = form.querySelector('[data-image-library]');
+  const choice = form.querySelector('[data-image-choice]');
+  let loadedChoices = false;
+  let selected;
+  let objectURL;
+  let preparing = false;
+  let fileRequest = 0;
+  let previewRequest = 0;
+
+  async function showPreview() {
+    const request = ++previewRequest;
+    const url = objectURL || await resolveImage(input.value).catch(() => '');
+    if (request !== previewRequest) return;
+    preview.hidden = !url;
+    if (url) preview.src = url;
+    else preview.removeAttribute('src');
+  }
+
+  function clearFile({ discard = true } = {}) {
+    fileRequest++;
+    preparing = false;
+    if (discard) discardImage(selected);
+    selected = undefined;
+    if (objectURL) URL.revokeObjectURL(objectURL);
+    objectURL = undefined;
+    file.value = '';
+    clear.hidden = true;
+    setStatus(status);
+  }
+
+  file.addEventListener('change', async () => {
+    const chosen = file.files[0];
+    if (!chosen) return;
+    const request = ++fileRequest;
+    preparing = true;
+    setStatus(status, 'Foto wird vorbereitet …');
+    try {
+      const image = await prepareImage(chosen);
+      if (request !== fileRequest) return;
+      discardImage(selected);
+      if (objectURL) URL.revokeObjectURL(objectURL);
+      selected = image;
+      objectURL = URL.createObjectURL(image.blob);
+      clear.hidden = false;
+      setStatus(status, Math.ceil(image.blob.size / 1024) + ' KB nach Komprimierung');
+      showPreview();
+    } catch (error) {
+      if (request === fileRequest) {
+        file.value = '';
+        setStatus(status, error.message, true);
+      }
+    } finally {
+      if (request === fileRequest) preparing = false;
+    }
+  });
+  clear.addEventListener('click', () => {
+    clearFile();
+    showPreview();
+  });
+  input.addEventListener('input', () => {
+    clearFile();
+    previewRequest++;
+    if (!input.value || !safeAssetURL(input.value, 'image')) preview.hidden = true;
+  });
+  input.addEventListener('change', showPreview);
+  preview.addEventListener('error', () => {
+    if (!preview.hidden) setStatus(status, 'Das Bild kann gerade nicht als Vorschau angezeigt werden.', true);
+  });
+
+  library.addEventListener('toggle', async () => {
+    if (!library.open || loadedChoices) return;
+    loadedChoices = true;
+    choice.disabled = true;
+    try {
+      const seen = new Set();
+      for (const { recipe } of await imageLibrary()) {
+        if (!safeAssetURL(recipe.image, 'image') || seen.has(recipe.image)) continue;
+        seen.add(recipe.image);
+        choice.add(new Option(recipe.name, recipe.image));
+      }
+      choice.options[0].textContent = seen.size ? 'Auswählen' : 'Keine vorhandenen Bilder';
+    } catch {
+      choice.options[0].textContent = 'Die Bildauswahl konnte nicht geladen werden.';
+      loadedChoices = false;
+    } finally {
+      choice.disabled = false;
+    }
+  });
+  choice.addEventListener('change', () => {
+    if (!choice.value) return;
+    clearFile();
+    input.value = choice.value;
+    showPreview();
+  });
+
+  return {
+    get selected() { return selected; },
+    get preparing() { return preparing; },
+    preview: showPreview,
+    keep: () => clearFile({ discard: false }),
+    close: () => { previewRequest++; clearFile(); },
+  };
 }

@@ -8,6 +8,13 @@ const sdkIntegrity = 'sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMw
 export const backendEnabled = supabaseConfig.enabled === true;
 let clientPromise;
 
+function timedFetch(input, options = {}) {
+  if (!AbortSignal.timeout || !AbortSignal.any) return fetch(input, options);
+  const timeout = AbortSignal.timeout(35000);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
+  return fetch(input, { ...options, signal });
+}
+
 async function createBackend() {
   if (!backendEnabled) throw new Error('Das Online-Kochbuch ist noch nicht eingerichtet.');
   const url = new URL(supabaseConfig.url);
@@ -31,6 +38,7 @@ async function createBackend() {
   });
   return window.supabase.createClient(url.origin, supabaseConfig.publishableKey, {
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    global: { fetch: timedFetch },
   });
 }
 
@@ -146,7 +154,13 @@ export function announceRecipeChange(key) {
 export function watchRecipeChanges(handler) {
   if (!backendEnabled) return;
   channel()?.addEventListener('message', event => handler(event.data));
+  let timer;
+  const refresh = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => handler(null), 70);
+  };
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') handler(null);
+    if (document.visibilityState === 'visible') refresh();
   });
+  window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
 }

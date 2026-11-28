@@ -1,30 +1,8 @@
 const assert = require('node:assert/strict');
-const { createReadStream } = require('node:fs');
-const { stat } = require('node:fs/promises');
-const { createServer } = require('node:http');
-const { extname, resolve, sep } = require('node:path');
+const { resolve } = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 
 const root = resolve(__dirname, '..');
-const types = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.json': 'application/json',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
-};
-const server = createServer(async (req, res) => {
-  try {
-    const pathname = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    const file = resolve(root, '.' + (pathname === '/' ? '/index.html' : pathname));
-    assert.ok(file.startsWith(root + sep));
-    const firstFolder = file.slice(root.length + 1).split(sep)[0];
-    assert.ok(!firstFolder.startsWith('.') && !['scripts', 'supabase', 'node_modules'].includes(firstFolder));
-    assert.ok((await stat(file)).isFile());
-    res.writeHead(200, { 'Content-Type': types[extname(file).toLowerCase()] || 'application/octet-stream' });
-    createReadStream(file).pipe(res);
-  } catch {
-    res.writeHead(404).end();
-  }
-});
 
 async function testPublic(browser, origin) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -376,6 +354,8 @@ async function testTransfer(browser, origin) {
 }
 
 async function main() {
+  const { createPreviewServer } = await import('./preview.mjs');
+  const server = createPreviewServer();
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
   try {
