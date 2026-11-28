@@ -19,10 +19,15 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 - The ingredient list is an ordered array of strings, usually `Name: MengeEinheit`. Existing data includes empty ingredient lists, blank instructions, optional fields and legacy spellings or value types. Preserve them in migration and validate new recipe input separately. All existing local image paths resolve.
 - Implement database and permissions, migration and verification, public reads and auth, editor and creation, storage and duplication, recovery and import/export. Finish with local tests and a hosted acceptance checklist.
 
+## Completed phases
+
+1. Audited the production base and documented the integration.
+2. Added the recipe schema, administrator allowlist, row-level permissions, version-checked writes and revision triggers. Added a local PostgreSQL contract test.
+
 ## Test results and setup
 
-Schema inventory, duplicate analysis, and existing image-path checks completed against latest GitHub main. Hosted setup and end-to-end verification are pending because no Supabase project is configured.
+Schema inventory, duplicate analysis, and existing image-path checks completed against latest GitHub main. Local PostgreSQL tests passed for the original collection, visitor and administrator permissions, stale saves, revision author and recovery. Hosted setup and end-to-end verification are pending because no Supabase project is configured.
 
 ## Next step
 
-Implement the Supabase SQL migration and permission checks.
+Implement migration dry-run, repeat-safe inserts and full verification against the original collection.
