@@ -58,14 +58,16 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 - Disabled public registrations and anonymous sign-ins. Kept email sign-in enabled. Hosted PostgreSQL denied writes and restricted reads for the authenticated non-administrator role. Direct anonymous API checks confirmed active catalogue access and denied direct writes, administrator operations and revision reads.
 - Enabled the project URL and publishable key on the feature branch after verifying the migration.
 - Granted the owner's confirmed application login editing access. Verified that exactly one administrator is allowlisted. Hosted SQL checks passed for that administrator's creation, ingredient updates, conflict detection, revision attribution, soft deletion, public visibility and recovery. The test transaction was rolled back and the active collection remains at 515.
+- In the browser preview, verified hosted sign-in, photo compression and upload, recipe creation, display-only portion scaling, a saved ingredient edit across reload, the original version in history, a narrow phone-width layout, and photo access after signing out. The configured production package passed inspection locally.
+- A separate public API readback verified that all 515 imported recipes still match the source. The one additional active row is the disposable browser test recipe, **Kcooks Funktionstest – Karottensuppe**.
 
 ## Remaining work and limitations
 
-- Complete the live browser sign-in, image upload and mobile-device acceptance checks. A direct non-administrator API test with a separate signed-in test account is still pending. The configured feature branch is local. Production activation and deployment remain pending.
+- The recoverable trash operation for the disposable test recipe requires explicit approval. A direct non-administrator API test with a separate signed-in test account and acceptance on a physical phone are pending. The configured feature branch is local. Production activation and deployment remain pending.
 - Active recipes reload on entry and when returning to the page. Open tabs in the same browser also receive change notifications. The site does not use cross-device push notifications.
 - Supabase-hosted images use five-minute signed URLs. Historical GitHub files and images were already public and remain in Git. An interrupted browser upload can leave an unused object if cleanup cannot run. The setup guide describes the reference audit and recovery procedure.
 - Existing sparsely populated recipes and atypical legacy field values were kept as supplied. Those records can be edited in place or explicitly imported.
 
 ## Next step
 
-Sign in to the Kcooks preview with the new administrator login and finish the hosted browser checks in [SUPABASE_SETUP.md](SUPABASE_SETUP.md) before merging or deploying.
+With the owner's approval, move **Kcooks Funktionstest – Karottensuppe** to the recoverable trash and verify that the public collection returns to 515 recipes. Follow the remaining hosted checks and deployment steps in [SUPABASE_SETUP.md](SUPABASE_SETUP.md).
