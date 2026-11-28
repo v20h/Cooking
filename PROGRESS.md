@@ -61,6 +61,7 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 - In the browser preview, verified hosted sign-in, photo compression and upload, recipe creation, display-only portion scaling, a saved ingredient edit across reload, the original version in history, a narrow phone-width layout, and photo access after signing out. The configured production package passed inspection locally.
 - With the owner's authorization, moved **Kcooks Funktionstest – Karottensuppe** to the recoverable trash. Verified its retained row as an administrator and confirmed that it is hidden from the public API. An exact public readback matched all 515 original recipes after cleanup.
 - Release preflight confirmed the existing production site at `https://v20h.github.io/Cooking/` uses the branch-based Pages source from `main` at the repository root. The cutover guide now switches the source before merge. The Node, PostgreSQL and Chromium suites passed with the checked-in Supabase configuration enabled and browser tests isolated from the hosted service.
+- Pushed the feature branch and opened [draft pull request #1](https://github.com/v20h/Cooking/pull/1) for review. GitHub `main` remains at `cd245a7`.
 
 ## Remaining work and limitations
 
@@ -71,4 +72,4 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 
 ## Next step
 
-Follow the remaining hosted acceptance checks and deployment steps in [SUPABASE_SETUP.md](SUPABASE_SETUP.md). The hosted public collection is back to its verified 515-recipe baseline.
+Run the authenticated non-administrator API check with a confirmed test login that has no row in `recipe_admins`. Then follow the cutover steps in [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for draft pull request #1. Check the published site on a physical phone once the workflow succeeds.
