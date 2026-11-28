@@ -51,13 +51,20 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 - Chromium passed real static-source browsing and configured-mode tests with the pinned SDK and mocked Supabase HTTP. Coverage includes account persistence, mobile editing, draft protection, conflict handling, creation, images, duplication, recovery, import/export and visibility across separate browser sessions.
 - Local Pages packaging rejected the disabled configuration and excluded the original JSON, SQL, tools and private files from the production artifact. `rezepte.json` and existing images are byte-for-byte unchanged from GitHub main.
 
+## Hosted setup
+
+- The free Kcooks project is active in Central EU (Frankfurt). Applied all three migrations using the dashboard. Confirmed the private `recipe-media` bucket and its three policies.
+- Imported 515 recipes in one transaction using the migration plan derived from the unchanged JSON. Both PostgreSQL and an independent public API readback verified every recipe property, original ID and collection order.
+- Disabled public registrations and anonymous sign-ins. Kept email sign-in enabled. Hosted PostgreSQL denied writes and restricted reads for the authenticated non-administrator role. Direct anonymous API checks confirmed active catalogue access and denied direct writes, administrator operations and revision reads.
+- Enabled the project URL and publishable key on the feature branch after verifying the migration.
+
 ## Remaining work and limitations
 
-- No hosted Supabase project was supplied. Account provisioning, hosted API and mobile-device acceptance, production activation and deployment remain pending. The feature branch is local. It retains the legacy source until the public configuration is enabled.
+- Create the application administrator account, add its UUID to the allowlist, and complete hosted signed-in acceptance and mobile-device checks. The configured feature branch is local. Production activation and deployment remain pending.
 - Active recipes reload on entry and when returning to the page. Open tabs in the same browser also receive change notifications. The site does not use cross-device push notifications.
 - Supabase-hosted images use five-minute signed URLs. Historical GitHub files and images were already public and remain in Git. An interrupted browser upload can leave an unused object if cleanup cannot run. The setup guide describes the reference audit and recovery procedure.
 - Existing sparsely populated recipes and atypical legacy field values were kept as supplied. Those records can be edited in place or explicitly imported.
 
 ## Next step
 
-Create the free Frankfurt Supabase project and follow sections 2–5 of [SUPABASE_SETUP.md](SUPABASE_SETUP.md). Confirm the hosted migration matches 515 recipes and finish acceptance before enabling the public configuration on `main` or running the Pages deployment.
+Create the first application user in the Kcooks Supabase dashboard with a password the owner controls. Copy its UUID into the `recipe_admins` allowlist and run the signed-in checks in [SUPABASE_SETUP.md](SUPABASE_SETUP.md) before merging or deploying.
