@@ -323,6 +323,58 @@ async function testRecovery(browser, origin) {
   }
 }
 
+async function testTransfer(browser, origin) {
+  const { readFile } = require('node:fs/promises');
+  const { mockSupabase } = require('./mock-supabase.cjs');
+  const context = await browser.newContext({ acceptDownloads: true });
+  const state = await mockSupabase(context, process.env.SUPABASE_SDK_PATH);
+  try {
+    const page = await context.newPage();
+    const existing = state.rows[0];
+    existing.recipe.custom = { preserve: true };
+    state.rows[1].deleted_at = '2026-11-28T13:00:00Z';
+    await page.goto(origin);
+    await page.locator('.card').first().waitFor();
+    assert.equal(await page.locator('#importRecipes').isVisible(), false);
+    await login(page, 'admin@example.test');
+    await page.getByRole('button', { name: 'JSON importieren' }).click();
+    const importer = page.getByRole('dialog', { name: 'Rezepte importieren' });
+    const valid = { category: 'normal', ingredients: ['Karotten: 3'], instructions: 'Kochen.' };
+    const entries = [
+      { ...valid, id: existing.public_id, name: existing.recipe.name },
+      { ...valid, name: 'Importierte Suppe' },
+      { ...valid, id: existing.public_id, name: 'Importiertes Familienrezept' },
+      { name: 'Ungültig' },
+    ];
+    await importer.getByLabel('JSON-Datei').setInputFiles({
+      name: 'import.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(entries)),
+    });
+    await importer.getByText(/4 Einträge geprüft/).waitFor();
+    assert.equal(await importer.getByLabel('Aktion für Rezept 1').inputValue(), 'skip');
+    assert.equal(await importer.getByLabel('Aktion für Rezept 3').inputValue(), 'skip');
+    assert.equal(existing.version, 1);
+    await importer.getByLabel('Aktion für Rezept 1').selectOption('merge:' + existing.recipe_key);
+    await importer.getByLabel('Aktion für Rezept 3').selectOption('copy');
+    page.once('dialog', dialog => dialog.accept());
+    await importer.getByRole('button', { name: 'Auswahl importieren' }).click();
+    await importer.getByText(/3 importiert · 1 übersprungen · 0 fehlgeschlagen/).waitFor();
+    assert.equal(existing.version, 2);
+    assert.deepEqual(existing.recipe.custom, { preserve: true });
+    assert.equal(state.rows.length, 517);
+    await importer.getByRole('button', { name: 'Schließen' }).click();
+    const pending = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'JSON exportieren' }).click();
+    const download = await pending;
+    assert.equal(download.suggestedFilename(), 'kcooks-rezepte.json');
+    const exported = JSON.parse(await readFile(await download.path(), 'utf8'));
+    assert.deepEqual(exported, state.rows.filter(row => !row.deleted_at).map(row => row.recipe));
+    await page.getByText('516 Rezepte exportiert.').waitFor();
+    console.log('Chromium: multi-recipe import preview, duplicate decisions, merge, invalid records and complete active JSON export passed.');
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -336,6 +388,7 @@ async function main() {
         await testFullEditor(browser, origin);
         await testImages(browser, origin);
         await testRecovery(browser, origin);
+        await testTransfer(browser, origin);
       }
       console.log('Chromium: 515 recipes, images, duplicate URLs, pagination, search, filters, random, and mobile dark mode passed.');
     } finally {

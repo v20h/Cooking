@@ -95,7 +95,9 @@ for each row
 when (old.recipe is distinct from new.recipe or old.deleted_at is distinct from new.deleted_at)
 execute function kcooks_private.record_recipe_revision();
 
-create function public.kcooks_save_recipe(p_key text, p_recipe jsonb, p_version integer default null)
+create function public.kcooks_save_recipe(
+  p_key text, p_recipe jsonb, p_version integer default null, p_import boolean default false
+)
 returns public.recipes
 language plpgsql security definer
 set search_path = ''
@@ -129,9 +131,11 @@ begin
     if exists (select 1 from public.recipes where public_id = requested_id) then
       raise exception 'Recipe ID already exists' using errcode = '23505';
     end if;
-    if coalesce(document ->> 'instructions', '') !~ '[^[:space:]]'
-      or btrim(coalesce(document ->> 'category', '')) = ''
-      or not jsonb_path_exists(document, '$.ingredients[*] ? (@ like_regex "[^[:space:]]")') then
+    if btrim(coalesce(document ->> 'category', '')) = ''
+      or (not coalesce(p_import, false) and (
+        coalesce(document ->> 'instructions', '') !~ '[^[:space:]]'
+        or not jsonb_path_exists(document, '$.ingredients[*] ? (@ like_regex "[^[:space:]]")')
+      )) then
       raise exception 'New recipes need ingredients and instructions' using errcode = '22023';
     end if;
     insert into public.recipes (recipe_key, recipe)
@@ -197,9 +201,9 @@ begin
 end;
 $$;
 
-revoke all on function public.kcooks_save_recipe(text, jsonb, integer),
+revoke all on function public.kcooks_save_recipe(text, jsonb, integer, boolean),
   public.kcooks_change_recipe_state(text, integer, text, integer) from public, anon, authenticated, service_role;
-grant execute on function public.kcooks_save_recipe(text, jsonb, integer),
+grant execute on function public.kcooks_save_recipe(text, jsonb, integer, boolean),
   public.kcooks_change_recipe_state(text, integer, text, integer) to authenticated;
 
 commit;

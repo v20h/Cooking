@@ -124,6 +124,13 @@ try {
   const removeObject = 'delete from storage.objects where name = $1';
   assert.equal((await db.query(removeObject, [file])).affectedRows, 0);
   assert.equal((await db.query(removeObject, [spare])).affectedRows, 1);
+  const importSave = 'select (public.kcooks_save_recipe($1, $2, null, true)).version';
+  const sparse = { ...draft, name: 'Legacy recipe', ingredients: [], instructions: '' };
+  const importedKey = '00000000-0000-4000-8000-000000000006';
+  await as('authenticated', visitor);
+  await assert.rejects(db.query(importSave, [importedKey, sparse]), { code: '42501' });
+  await as('authenticated', admin);
+  assert.equal(await value(importSave, [importedKey, sparse]), 1);
   console.log('PostgreSQL: original collection, RLS, versioned writes, revision recovery and protected storage metadata passed.');
 } finally {
   await db.close();

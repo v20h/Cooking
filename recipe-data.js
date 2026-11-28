@@ -57,7 +57,7 @@ export function safeAssetURL(value, kind) {
   }
 }
 
-export function validateRecipe(recipe, { legacy = false, creating = false, original = {} } = {}) {
+export function validateRecipe(recipe, { legacy = false, importing = false, creating = false, original = {} } = {}) {
   if (!recipe || typeof recipe !== 'object' || Array.isArray(recipe)) return ['Das Rezept muss ein JSON-Objekt sein.'];
   const errors = [];
   if ((legacy || Object.hasOwn(recipe, 'id')) && (typeof recipe.id !== 'string' || !idPattern.test(recipe.id))) {
@@ -76,7 +76,7 @@ export function validateRecipe(recipe, { legacy = false, creating = false, origi
     if (!Object.hasOwn(recipe, key) || key === 'name' || key === 'category') continue;
     const value = recipe[key];
     const unchanged = value === original[key];
-    const numericLegacy = (legacy || unchanged) && typeof value === 'string' && /^\d+$/.test(value);
+    const numericLegacy = (legacy || importing || unchanged) && typeof value === 'string' && /^\d+$/.test(value);
     if (field.boolean && value !== null && typeof value !== 'boolean') errors.push(field.label + ' muss true, false oder null sein.');
     if (field.number && !numericLegacy && (!Number.isSafeInteger(value) || value < 0)) {
       errors.push(field.label + ' muss eine positive ganze Zahl oder 0 sein.');
@@ -85,7 +85,8 @@ export function validateRecipe(recipe, { legacy = false, creating = false, origi
       && !(key === 'portions' && typeof value === 'number' && Number.isFinite(value))) {
       errors.push(field.label + ' muss als Text angegeben werden.');
     }
-    if (!legacy && !unchanged && field.asset && value && !safeAssetURL(value, field.asset)) {
+    if (!legacy && !unchanged && field.asset && value && !(importing && key === 'video' && value === 'link')
+      && !safeAssetURL(value, field.asset)) {
       errors.push(field.label + ' enthält keinen gültigen Pfad oder HTTP(S)-Link.');
     }
   }

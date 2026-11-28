@@ -1,9 +1,10 @@
 import { escapeHTML, formatTime, icon, initTheme, labels, recipeURL } from './common.js';
 import { imageAttributes, loadVisibleImages } from './recipe-images.js';
 import { loadCatalogue, watchRecipeChanges } from './recipe-store.js';
-import { initAccount } from './account.js';
+import { initAccount, setStatus } from './account.js';
 import { openRecipeEditor } from './recipe-editor.js';
 import { openTrash } from './recipe-management.js';
+import { exportRecipes, openImport } from './recipe-transfer.js';
 
 const filterDefinitions = [
   ['country', 'Küche', [['normal', 'Klassisch'], ['asian', 'Asiatisch'], ['indian', 'Indisch'], ['italian', 'Italienisch'], ['mexican', 'Mexikanisch']]],
@@ -178,6 +179,27 @@ initialize();
 watchRecipeChanges(() => initialize(true));
 document.querySelector('#openTrash').addEventListener('click', () => {
   if (account.isAdmin) openTrash(() => initialize(true));
+});
+document.querySelector('#importRecipes').addEventListener('click', () => {
+  if (account.isAdmin) openImport({
+    isAdmin: () => account.isAdmin,
+    onImport: () => initialize(true),
+  });
+});
+document.querySelector('#exportRecipes').addEventListener('click', async event => {
+  if (!account.isAdmin) return;
+  const button = event.currentTarget;
+  const activity = document.querySelector('#catalogueActivity');
+  button.disabled = true;
+  setStatus(activity, 'Export wird vorbereitet …');
+  try {
+    const count = await exportRecipes();
+    setStatus(activity, count + ' Rezepte exportiert.');
+  } catch {
+    setStatus(activity, 'Der Export ist fehlgeschlagen. Bitte versuche es erneut.', true);
+  } finally {
+    button.disabled = false;
+  }
 });
 
 document.querySelector('#newRecipe').addEventListener('click', () => {
