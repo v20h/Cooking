@@ -88,14 +88,48 @@ export async function loadAdminRecipe(key) {
   return query(client.from('recipes').select(rowFields).eq('recipe_key', key).maybeSingle());
 }
 
-export async function saveRecipe(key, recipe, version = null) {
+export async function listTrashedRecipes() {
+  const client = await backend();
+  return readAllPages(cursor => query(client.from('recipes')
+    .select('recipe_key,sort_order,version,deleted_at,recipe')
+    .not('deleted_at', 'is', null).gt('sort_order', cursor).order('sort_order').limit(pageSize)), row => row.sort_order);
+}
+
+export async function listRevisions(key) {
+  const client = await backend();
+  const rows = await readAllPages(cursor => query(client.from('recipe_revisions')
+    .select('version,changed_at,changed_by,was_deleted,recipe').eq('recipe_key', key)
+    .gt('version', cursor).order('version').limit(pageSize)), row => row.version);
+  return rows.reverse();
+}
+
+export async function changeRecipeState(row, action, revision = null) {
+  const client = await backend();
+  const result = await query(client.rpc('kcooks_change_recipe_state', {
+    p_key: row.recipe_key, p_version: row.version, p_action: action, p_revision: revision,
+  }));
+  const updated = Array.isArray(result) ? result[0] : result;
+  if (updated?.recipe_key !== row.recipe_key) throw new Error('Ungültige Serverantwort.');
+  announceRecipeChange(updated.recipe_key);
+  return updated;
+}
+
+export async function saveRecipe(key, recipe, version = null, { importing = false } = {}) {
   const client = await backend();
   const result = await query(client.rpc('kcooks_save_recipe', {
-    p_key: key, p_recipe: recipe, p_version: version,
+    p_key: key, p_recipe: recipe, p_version: version, ...(importing ? { p_import: true } : {}),
   }));
   const row = Array.isArray(result) ? result[0] : result;
   if (row?.recipe_key !== key || !row.recipe) throw new Error('Ungültige Antwort beim Speichern.');
   return row;
+}
+
+export async function listRecipeRows({ includeTrash = false } = {}) {
+  const client = await backend();
+  return readAllPages(cursor => {
+    const request = client.from('recipes').select(rowFields).gt('sort_order', cursor).order('sort_order').limit(pageSize);
+    return query(includeTrash ? request : request.is('deleted_at', null));
+  }, row => row.sort_order);
 }
 
 let changeChannel;

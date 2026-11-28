@@ -1,10 +1,11 @@
 import { escapeHTML, formatTime, icon, initTheme, labels, recipeURL } from './common.js';
 import { safeAssetURL } from './recipe-data.js';
-import { loadRecipe, watchRecipeChanges } from './recipe-store.js';
+import { changeRecipeState, loadRecipe, watchRecipeChanges } from './recipe-store.js';
 import { initAccount, setStatus } from './account.js';
 import { editorIsOpen, openRecipeEditor } from './recipe-editor.js';
 import { adjustAmount, multiplyIngredient, numericPortions } from './ingredients.js';
 import { imageAttributes, loadVisibleImages } from './recipe-images.js';
+import { openRecipeHistory } from './recipe-management.js';
 
 initTheme();
 const account = initAccount();
@@ -51,7 +52,11 @@ function renderRecipe(recipe) {
           <dl class="recipe-facts"><div><dt>Zubereitung</dt><dd>${icon('clock')}${formatTime(recipe.prepTime)}</dd></div><div><dt>Schwierigkeit</dt><dd>${escapeHTML(labels.level[recipe.level] || recipe.level || '–')}</dd></div><div><dt>Portionen</dt><dd>${escapeHTML(recipe.portions || '–')}</dd></div></dl>
           <div class="detail-actions"><a class="button primary-button" href="#preparation">Los geht’s ${icon('arrow')}</a><button class="button" id="wakeLockButton" type="button" aria-pressed="false" hidden>Display anlassen</button><button class="button" id="quickEdit" type="button" data-recipe-admin hidden>Rezept bearbeiten</button></div>
           <p class="wake-status" id="wakeStatus" role="status"></p>
-          <div class="detail-management" data-recipe-admin hidden><button class="text-button" id="duplicateRecipe" type="button">Rezept duplizieren</button></div>
+          <div class="detail-management" data-recipe-admin hidden>
+            <button class="text-button" id="duplicateRecipe" type="button">Rezept duplizieren</button>
+            <button class="text-button" id="recipeHistory" type="button">Verlauf</button>
+            <button class="text-button" id="trashRecipe" type="button">In den Papierkorb</button>
+          </div>
           <p class="work-status" id="recipeActivity" role="status"></p>
         </div>
       </div>
@@ -94,6 +99,26 @@ function renderRecipe(recipe) {
       },
     });
   });
+  container.querySelector('#recipeHistory').addEventListener('click', () => {
+    if (account.isAdmin) openRecipeHistory(currentRow, latest => showSaved(latest, 'Version wiederhergestellt.'));
+  });
+  container.querySelector('#trashRecipe').addEventListener('click', async event => {
+    if (!account.isAdmin || !confirm('„' + currentRow.recipe.name + '“ in den Papierkorb verschieben?')) return;
+    const button = event.currentTarget;
+    const status = container.querySelector('#recipeActivity');
+    button.disabled = true;
+    setStatus(status, 'Rezept wird verschoben …');
+    try {
+      await changeRecipeState(currentRow, 'delete');
+      detailRequest++;
+      showMissing('Rezept in den Papierkorb verschoben.');
+    } catch (error) {
+      setStatus(status, error?.code === '40001' ? 'Das Rezept wurde inzwischen geändert. Lade die Seite erneut.'
+        : 'Das Rezept konnte nicht in den Papierkorb verschoben werden.', true);
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 function initPortions(ingredients) {
@@ -124,11 +149,17 @@ function initPortions(ingredients) {
   update();
 }
 
-function showSaved(row) {
+function showSaved(row, message = 'Rezept gespeichert.') {
   detailRequest++;
   currentRow = row;
   renderRecipe(row.recipe);
-  setStatus(container.querySelector('#recipeActivity'), 'Rezept gespeichert.');
+  setStatus(container.querySelector('#recipeActivity'), message);
+}
+
+function showMissing(message = 'Dieses Rezept finden wir leider nicht.') {
+  wakeLock?.stop();
+  currentRow = null;
+  container.innerHTML = `<div class="empty-state"><h1>${escapeHTML(message)}</h1><a class="button" href="index.html">Zurück zur Sammlung</a></div>`;
 }
 
 // Keep the screen awake only when someone explicitly opts in while cooking.
@@ -193,9 +224,7 @@ async function initialize() {
     const row = await loadRecipe(new URLSearchParams(location.search));
     if (request !== detailRequest) return;
     if (!row) {
-      wakeLock?.stop();
-      currentRow = null;
-      container.innerHTML = '<div class="empty-state"><h1>Dieses Rezept finden wir leider nicht.</h1><p>In der Sammlung wartet bestimmt etwas Leckeres auf dich.</p><a class="button" href="index.html">Rezepte entdecken</a></div>';
+      showMissing();
       return;
     }
     if (currentRow && row.recipe_key === currentRow.recipe_key && row.version === currentRow.version) {

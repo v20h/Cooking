@@ -277,3 +277,11 @@ button:disabled { opacity: .35; cursor: default; }
 .editor-photo { max-height: 190px; width: auto; justify-self: start; border-radius: 8px; object-fit: contain; }
 .editor-media [data-clear-file] { justify-self: start; }
 .detail-management { display: flex; flex-wrap: wrap; gap: 0 16px; }
+.collection-management { display: flex; flex-wrap: wrap; gap: 0 18px; justify-content: flex-end; }
+.management-dialog .work-status { margin-block: 10px; }
+.management-content { display: grid; gap: 10px; }
+.management-content > :is(details, article) { padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; }
+.management-content summary { min-height: 44px; padding-block: 9px; cursor: pointer; }
+.management-content h3 { margin-bottom: 4px; overflow-wrap: anywhere; }
+.management-content pre { max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.management-actions { margin-top: 14px; }

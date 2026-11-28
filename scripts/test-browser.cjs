@@ -275,6 +275,54 @@ async function testImages(browser, origin) {
   }
 }
 
+async function testRecovery(browser, origin) {
+  const { mockSupabase } = require('./mock-supabase.cjs');
+  const context = await browser.newContext();
+  const guest = await browser.newContext();
+  const state = await mockSupabase(context, process.env.SUPABASE_SDK_PATH);
+  await mockSupabase(guest, process.env.SUPABASE_SDK_PATH, state);
+  try {
+    const row = state.rows[0];
+    row.recipe.ingredients = ['Karotten: 2'];
+    const page = await context.newPage();
+    const visitor = await guest.newPage();
+    const url = origin + '/detail.html?id=' + row.public_id;
+    await page.goto(url);
+    await login(page, 'admin@example.test');
+    await page.locator('#quickEdit').click();
+    await page.getByLabel('Menge', { exact: true }).fill('3');
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await page.getByText('Rezept gespeichert.').waitFor();
+    await visitor.goto(url);
+    await visitor.getByText('Karotten: 3').waitFor();
+    await page.getByRole('button', { name: 'Verlauf', exact: true }).click();
+    const history = page.getByRole('dialog', { name: 'Rezeptverlauf' });
+    await history.getByText(/^Version 1 ·/).click();
+    await history.getByText(/"Karotten: 2"/).waitFor();
+    page.once('dialog', dialog => dialog.accept());
+    await history.getByRole('button', { name: 'Diese Version wiederherstellen' }).click();
+    await page.getByText('Version wiederhergestellt.').waitFor();
+    assert.equal(row.recipe.ingredients[0], 'Karotten: 2');
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'In den Papierkorb' }).click();
+    await page.getByText('Rezept in den Papierkorb verschoben.').waitFor();
+    await visitor.reload();
+    await visitor.getByText('Dieses Rezept finden wir leider nicht.').waitFor();
+    await page.getByRole('link', { name: 'Zurück zur Sammlung' }).click();
+    await page.locator('#openTrash').click();
+    const trash = page.getByRole('dialog', { name: 'Papierkorb' });
+    await trash.getByRole('heading', { name: row.recipe.name }).waitFor();
+    await trash.getByRole('button', { name: 'Wiederherstellen', exact: true }).click();
+    await trash.getByText(/Rezept wiederhergestellt/).waitFor();
+    await visitor.reload();
+    await visitor.getByText('Karotten: 2').waitFor();
+    console.log('Chromium: revision inspection and restore, disappearance in a separate public session, and trash recovery passed.');
+  } finally {
+    await context.close();
+    await guest.close();
+  }
+}
+
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -287,6 +335,7 @@ async function main() {
         await testQuickEdit(browser, origin);
         await testFullEditor(browser, origin);
         await testImages(browser, origin);
+        await testRecovery(browser, origin);
       }
       console.log('Chromium: 515 recipes, images, duplicate URLs, pagination, search, filters, random, and mobile dark mode passed.');
     } finally {

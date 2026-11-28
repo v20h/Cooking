@@ -3,6 +3,7 @@ import { imageAttributes, loadVisibleImages } from './recipe-images.js';
 import { loadCatalogue, watchRecipeChanges } from './recipe-store.js';
 import { initAccount } from './account.js';
 import { openRecipeEditor } from './recipe-editor.js';
+import { openTrash } from './recipe-management.js';
 
 const filterDefinitions = [
   ['country', 'Küche', [['normal', 'Klassisch'], ['asian', 'Asiatisch'], ['indian', 'Indisch'], ['italian', 'Italienisch'], ['mexican', 'Mexikanisch']]],
@@ -175,6 +176,9 @@ async function initialize(refresh = false) {
 
 initialize();
 watchRecipeChanges(() => initialize(true));
+document.querySelector('#openTrash').addEventListener('click', () => {
+  if (account.isAdmin) openTrash(() => initialize(true));
+});
 
 document.querySelector('#newRecipe').addEventListener('click', () => {
   if (!account.isAdmin) return;

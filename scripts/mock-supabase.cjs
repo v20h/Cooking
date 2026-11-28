@@ -14,14 +14,21 @@ function jwt(user) {
   return encode({ alg: 'HS256', typ: 'JWT' }) + '.' + encode({ sub: user.id, exp: Math.floor(Date.now() / 1000) + 3600 }) + '.dGVzdA';
 }
 
-async function mockSupabase(context, sdkPath) {
+async function mockSupabase(context, sdkPath, sharedState) {
   const source = JSON.parse(await readFile(resolve(__dirname, '../rezepte.json'), 'utf8'));
-  const rows = source.flatMap((recipe, i) => recipe.id ? [{
+  const rows = sharedState?.rows ?? source.flatMap((recipe, i) => recipe.id ? [{
     recipe_key: 'legacy:' + (i + 1), sort_order: i + 1,
     public_id: recipe.id, legacy_name: recipe.name, version: 1, deleted_at: null,
     updated_at: '2026-11-28T12:00:00Z', recipe,
   }] : []);
-  const state = { rows, failCatalogue: false, failSave: false, calls: [], files: new Set() };
+  const state = sharedState ?? { rows, failCatalogue: false, failSave: false, calls: [], files: new Set(), revisions: [] };
+  function record(row) {
+    state.revisions.push({
+      recipe_key: row.recipe_key, version: row.version, was_deleted: Boolean(row.deleted_at),
+      recipe: structuredClone(row.recipe), changed_at: new Date().toISOString(), changed_by: users.admin.id,
+    });
+    row.version++;
+  }
   const fixture = await readFile(resolve(__dirname, '../Images/favicon.ico'));
   await context.route('**/supabase-config.js', route => route.fulfill({
     contentType: 'text/javascript',
@@ -95,8 +102,28 @@ async function mockSupabase(context, sdkPath) {
         return send(200, created);
       }
       if (!row || row.deleted_at || row.version !== p_version) return send(409, { code: '40001' });
+      record(row);
       row.recipe = { ...p_recipe, id: row.public_id };
-      row.version++;
+      return send(200, row);
+    }
+    if (url.pathname === '/rest/v1/recipe_revisions') {
+      if (!admin) return send(200, []);
+      const key = url.searchParams.get('recipe_key')?.slice(3);
+      const from = Number(url.searchParams.get('version')?.slice(3));
+      return send(200, state.revisions.filter(entry => entry.recipe_key === key && entry.version > from));
+    }
+    if (url.pathname === '/rest/v1/rpc/kcooks_change_recipe_state') {
+      if (!admin) return send(403, { code: '42501' });
+      const { p_key, p_version, p_action, p_revision } = request.postDataJSON();
+      const row = rows.find(item => item.recipe_key === p_key);
+      if (!row || row.version !== p_version) return send(409, { code: '40001' });
+      record(row);
+      if (p_action === 'delete') row.deleted_at = new Date().toISOString();
+      if (p_action === 'recover') row.deleted_at = null;
+      if (p_action === 'restore') {
+        row.recipe = structuredClone(state.revisions.find(entry => entry.recipe_key === p_key && entry.version === p_revision).recipe);
+        row.deleted_at = null;
+      }
       return send(200, row);
     }
     if (url.pathname === '/rest/v1/recipe_catalogue' || url.pathname === '/rest/v1/recipes') {
