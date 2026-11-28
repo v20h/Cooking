@@ -1,6 +1,8 @@
+import { recipeFields } from './recipe-data.js';
+
 export const labels = {
-  category: { normal: 'Klassisch', Thermomix: 'Thermomix', Airfryer: 'Airfryer' },
-  level: { easy: 'Leicht', medium: 'Mittel', hard: 'Anspruchsvoll' },
+  category: recipeFields.category.choices,
+  level: recipeFields.level.choices,
 };
 
 export function escapeHTML(value = '') {
@@ -17,17 +19,11 @@ export function formatTime(minutes) {
   return [hours && `${hours} Std.`, rest && `${rest} Min.`].filter(Boolean).join(' ');
 }
 
-export async function loadRecipes() {
-  const response = await fetch('rezepte.json');
-  if (!response.ok) throw new Error(`Rezepte konnten nicht geladen werden (${response.status}).`);
-  const data = await response.json();
-  if (!Array.isArray(data)) throw new Error('Die Rezeptdatei ist ungültig.');
-  return data.filter(recipe => recipe.id && recipe.name);
-}
-
-// The name disambiguates duplicate IDs without changing existing recipe data or old links.
-export function recipeURL(recipe) {
-  return `detail.html?${new URLSearchParams({ id: recipe.id, name: recipe.name })}`;
+export function recipeURL({ recipe, recipe_key }) {
+  const params = new URLSearchParams({ id: recipe.id });
+  if (recipe_key) params.set('key', recipe_key);
+  else params.set('name', recipe.name);
+  return `detail.html?${params}`;
 }
 
 export function icon(name) {
