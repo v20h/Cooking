@@ -1,5 +1,5 @@
 import { escapeHTML, formatTime, icon, initTheme, labels, recipeURL } from './common.js';
-import { safeAssetURL } from './recipe-data.js';
+import { imageAttributes, loadVisibleImages } from './recipe-images.js';
 import { loadCatalogue, watchRecipeChanges } from './recipe-store.js';
 import { initAccount } from './account.js';
 import { openRecipeEditor } from './recipe-editor.js';
@@ -74,14 +74,15 @@ function render() {
   const start = (state.page - 1) * pageSize;
   grid.innerHTML = state.visible.slice(start, start + pageSize).map(row => {
     const { recipe } = row;
-    const image = safeAssetURL(recipe.image, 'image');
+    const image = imageAttributes(recipe.image);
     return `
     <a class="card" href="${escapeHTML(recipeURL(row))}">
-      <div class="card-image">${image ? `<img src="${escapeHTML(image)}" alt="${escapeHTML(recipe.name)}" loading="lazy" decoding="async" width="600" height="450">` : ''}<span class="recipeCategory">${escapeHTML(labels.category[recipe.category] || recipe.category)}</span></div>
+      <div class="card-image">${image ? `<img ${image} alt="${escapeHTML(recipe.name)}" loading="lazy" decoding="async" width="600" height="450">` : ''}<span class="recipeCategory">${escapeHTML(labels.category[recipe.category] || recipe.category)}</span></div>
       <div class="recipeInfo"><h3>${escapeHTML(recipe.name)}</h3><div class="card-meta"><span class="recipeTime">${icon('clock')}${formatTime(recipe.prepTime)}</span><span>${escapeHTML(labels.level[recipe.level] || 'Zum Nachkochen')}</span></div></div>
     </a>
   `;
   }).join('');
+  loadVisibleImages(grid);
   emptyState.hidden = state.visible.length > 0;
   emptyState.innerHTML = '<h3>Heute noch nichts dabei?</h3><p>Versuche einen anderen Suchbegriff oder weniger Filter.</p><button class="button" id="clearSearch" type="button">Alle Rezepte entdecken</button>';
   const count = state.matches.length;
@@ -150,7 +151,10 @@ async function initialize(refresh = false) {
   try {
     const recipes = await loadCatalogue();
     if (request !== catalogueRequest) return;
-    if (refresh && state.loaded && JSON.stringify(recipes) === JSON.stringify(state.recipes)) return;
+    if (refresh && state.loaded && JSON.stringify(recipes) === JSON.stringify(state.recipes)) {
+      loadVisibleImages(grid);
+      return;
+    }
     state.recipes = recipes;
     state.loaded = true;
     document.querySelector('#recipeTotal').textContent = `${state.recipes.length} Lieblingsrezepte`;
@@ -177,6 +181,7 @@ document.querySelector('#newRecipe').addEventListener('click', () => {
   openRecipeEditor(null, {
     isAdmin: () => account.isAdmin,
     onAuthenticate: account.openLogin,
+    imageLibrary: () => state.recipes,
     onSave(row) {
       const activity = document.querySelector('#catalogueActivity');
       const link = document.createElement('a');

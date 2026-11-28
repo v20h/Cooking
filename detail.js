@@ -4,6 +4,7 @@ import { loadRecipe, watchRecipeChanges } from './recipe-store.js';
 import { initAccount, setStatus } from './account.js';
 import { editorIsOpen, openRecipeEditor } from './recipe-editor.js';
 import { adjustAmount, multiplyIngredient, numericPortions } from './ingredients.js';
+import { imageAttributes, loadVisibleImages } from './recipe-images.js';
 
 initTheme();
 const account = initAccount();
@@ -39,12 +40,12 @@ function renderRecipe(recipe) {
   document.title = `${recipe.name} · Kcooks`;
   const steps = recipe.instructions.split(/(?:\\n|\n)+/).map(step => step.trim()).filter(Boolean);
   const appURL = safeAssetURL(recipe.appLink, 'link');
-  const image = safeAssetURL(recipe.image, 'image');
+  const image = imageAttributes(recipe.image);
   container.innerHTML = `
     <a class="back-link detail-back" href="index.html">${icon('back')} Zurück zur Sammlung</a>
     <article>
       <div class="detail-hero">
-        ${image ? `<img id="detailImg" class="detail-photo" src="${escapeHTML(image)}" alt="${escapeHTML(recipe.name)}" width="900" height="900">` : '<div class="detail-photo" aria-hidden="true"></div>'}
+        ${image ? `<img id="detailImg" class="detail-photo" ${image} alt="${escapeHTML(recipe.name)}" width="900" height="900">` : '<div class="detail-photo" aria-hidden="true"></div>'}
         <div class="detail-intro"><p class="eyebrow">${escapeHTML(labels.category[recipe.category] || recipe.category)}</p><h1 id="myDetailHeading">${escapeHTML(recipe.name)}</h1>
           <p class="detail-subtitle">Ein gutes Essen beginnt mit einer guten Idee.<br>Schön, dass du diese ausprobierst.</p>
           <dl class="recipe-facts"><div><dt>Zubereitung</dt><dd>${icon('clock')}${formatTime(recipe.prepTime)}</dd></div><div><dt>Schwierigkeit</dt><dd>${escapeHTML(labels.level[recipe.level] || recipe.level || '–')}</dd></div><div><dt>Portionen</dt><dd>${escapeHTML(recipe.portions || '–')}</dd></div></dl>
@@ -68,6 +69,7 @@ function renderRecipe(recipe) {
       </div>
     </article>`;
   if (portionBase) initPortions(recipe.ingredients);
+  loadVisibleImages(container);
   wakeLock = initWakeLock(keepScreenOn);
   account.update(container);
   container.querySelector('#quickEdit').addEventListener('click', () => {
@@ -180,7 +182,10 @@ async function initialize() {
       container.innerHTML = '<div class="empty-state"><h1>Dieses Rezept finden wir leider nicht.</h1><p>In der Sammlung wartet bestimmt etwas Leckeres auf dich.</p><a class="button" href="index.html">Rezepte entdecken</a></div>';
       return;
     }
-    if (currentRow && row.recipe_key === currentRow.recipe_key && row.version === currentRow.version) return;
+    if (currentRow && row.recipe_key === currentRow.recipe_key && row.version === currentRow.version) {
+      loadVisibleImages(container);
+      return;
+    }
     currentRow = row;
     renderRecipe(row.recipe);
   } catch {

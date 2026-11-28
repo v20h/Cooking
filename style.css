@@ -272,3 +272,7 @@ button:disabled { opacity: .35; cursor: default; }
 @media (max-width: 480px) {
   .header-actions:has(#accountButton:not([hidden])) > .back-link { display: none; }
 }
+
+.editor-media { grid-column: 1 / -1; display: grid; gap: 6px; }
+.editor-photo { max-height: 190px; width: auto; justify-self: start; border-radius: 8px; object-fit: contain; }
+.editor-media [data-clear-file] { justify-self: start; }

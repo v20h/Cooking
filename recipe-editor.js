@@ -1,8 +1,9 @@
 import { setStatus } from './account.js';
 import { escapeHTML, recipeURL } from './common.js';
 import { adjustAmount, formatIngredient, parseIngredient, quantityStep } from './ingredients.js';
-import { recipeFields, validateRecipe } from './recipe-data.js';
-import { announceRecipeChange, loadAdminRecipe, saveRecipe } from './recipe-store.js';
+import { recipeFields, safeAssetURL, validateRecipe } from './recipe-data.js';
+import { discardImage, prepareImage, resolveImage, uploadImage } from './recipe-images.js';
+import { announceRecipeChange, loadAdminRecipe, loadCatalogue, saveRecipe } from './recipe-store.js';
 
 let openEditor;
 
@@ -68,7 +69,7 @@ function equal(left, right) {
     && keys.every(key => Object.hasOwn(right, key) && equal(left[key], right[key]));
 }
 
-export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
+export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate, imageLibrary = loadCatalogue }) {
   if (openEditor) return;
   const creating = !row;
   const key = row?.recipe_key || crypto.randomUUID();
@@ -86,6 +87,16 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
         ${creating ? '' : '<div class="work-actions"><p class="editor-note">Hier bearbeitest du die Originalmengen des Rezepts.</p><button type="button" class="text-button" data-full aria-expanded="false" aria-controls="fullRecipeFields">Alle Rezeptfelder bearbeiten</button></div>'}
         <fieldset id="fullRecipeFields" class="editor-grid" ${full ? '' : 'hidden'}><legend>Rezeptdetails</legend>
           ${fullFields.map(fieldMarkup).join('')}
+          <div class="editor-media">
+            <label class="work-field">Foto hochladen<input type="file" name="imageFile" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" aria-describedby="imageFileNote"></label>
+            <p class="editor-note" id="imageFileNote">Das Foto wird beim Speichern komprimiert und hochgeladen.</p>
+            <details data-image-library><summary>Vorhandenes Bild auswählen</summary>
+              <label class="work-field"><span class="sr-only">Rezept mit vorhandenem Bild</span><select data-image-choice><option value="">Auswählen</option></select></label>
+            </details>
+            <img data-image-preview class="editor-photo" alt="Bildvorschau" hidden>
+            <p class="work-status" role="status" data-image-status></p>
+            <button class="text-button" type="button" data-clear-file hidden>Fotoauswahl entfernen</button>
+          </div>
         </fieldset>
         <fieldset class="editor-grid"><legend>Rezeptangaben</legend>${quickFields.map(fieldMarkup).join('')}</fieldset>
         <fieldset><legend>Zutaten</legend>
@@ -99,7 +110,7 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
         </details>
       </fieldset>
       <div class="editor-save">
-        <p class="work-status" role="status" aria-live="polite"></p>
+        <p class="work-status" role="status" aria-live="polite" data-save-status></p>
         <div class="work-actions" data-conflict hidden>
           ${row ? `<a class="text-link" href="${escapeHTML(recipeURL(row))}" target="_blank" rel="noopener noreferrer">Aktuelles Rezept ansehen</a>` : ''}
           <button class="button" type="button" data-reconcile>Änderungen abgleichen</button>
@@ -119,7 +130,8 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
   const cancel = form.querySelector('[data-cancel]');
   const conflict = form.querySelector('[data-conflict]');
   const authenticate = form.querySelector('[data-authenticate]');
-  const status = form.querySelector('[role=status]');
+  const status = form.querySelector('[data-save-status]');
+  const media = editorMedia(form, imageLibrary);
   let displayed;
 
   function fieldValue(document, key) {
@@ -135,7 +147,8 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
     displayed.instructions = base.instructions.replace(/\\n/g, '\n');
     for (const key of Object.keys(recipeFields)) {
       const input = form.elements.namedItem(key);
-      const value = fieldValue(document, key);
+      const value = key === 'image' && media.selected && document.image === media.selected.path
+        ? fieldValue(base, key) : fieldValue(document, key);
       if (recipeFields[key].boolean) {
         input.indeterminate = value === null;
         input.checked = value === true;
@@ -157,6 +170,7 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
     list.replaceChildren();
     for (const text of document.ingredients) addIngredient(list, parts, text);
     if (creating && !list.children.length) addIngredient(list, parts, '', false);
+    if (full) media.preview();
   }
 
   function draft() {
@@ -194,6 +208,7 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
       const text = formatIngredient(entries, original);
       return text.trim() || (isOriginal && text === original.original) ? [text] : [];
     });
+    if (media.selected) recipe.image = media.selected.path;
     return recipe;
   }
 
@@ -201,12 +216,12 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
     try { return !equal(base, draft()); } catch { return true; }
   }
   function beforeLeave(event) {
-    if (!busy && !dirty()) return;
+    if (!busy && !media.preparing && !dirty()) return;
     event.preventDefault();
     event.returnValue = '';
   }
   function tryClose() {
-    if (!busy && (!dirty() || confirm('Ungespeicherte Änderungen verwerfen?'))) dialog.close();
+    if (!busy && ((!dirty() && !media.preparing) || confirm('Ungespeicherte Änderungen verwerfen?'))) dialog.close();
   }
   function setBusy(value) {
     busy = value;
@@ -249,6 +264,7 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
     form.querySelector('[data-extra-details]').hidden = false;
     event.currentTarget.setAttribute('aria-expanded', 'true');
     event.currentTarget.hidden = true;
+    media.preview();
     form.elements.namedItem('name').focus();
   });
   form.querySelectorAll('[data-unset-boolean]').forEach(button => button.addEventListener('click', () => {
@@ -264,6 +280,7 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
   dialog.addEventListener('close', () => {
     openEditor = undefined;
     window.removeEventListener('beforeunload', beforeLeave);
+    media.close();
     dialog.remove();
   });
 
@@ -306,6 +323,10 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (busy) return;
+    if (media.preparing) {
+      setStatus(status, 'Das Foto wird noch vorbereitet. Bitte warte einen Moment.', true);
+      return;
+    }
     if (!isAdmin()) {
       setStatus(status, 'Die Anmeldung ist abgelaufen. Deine Änderungen sind noch geöffnet.', true);
       authenticate.hidden = false;
@@ -317,9 +338,14 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
     if (errors.length) { setStatus(status, errors.join(' '), true); return; }
     setBusy(true);
     authenticate.hidden = true;
-    setStatus(status, 'Speichert …');
+    let uploading = Boolean(media.selected && !media.selected.uploaded);
+    setStatus(status, uploading ? 'Foto wird hochgeladen …' : 'Speichert …');
     try {
+      if (uploading) await uploadImage(media.selected);
+      uploading = false;
+      setStatus(status, 'Speichert …');
       const saved = await saveRecipe(key, recipe, version);
+      media.keep();
       setBusy(false);
       dialog.close();
       announceRecipeChange(saved.recipe_key);
@@ -330,6 +356,7 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
       setStatus(status, error?.code === '40001'
         ? 'Das Rezept wurde auf einem anderen Gerät geändert. Dein Entwurf ist noch geöffnet.'
         : error?.code === '42501' ? 'Deine Anmeldung oder Berechtigung ist abgelaufen.'
+          : uploading ? 'Das Foto konnte nicht hochgeladen werden. Dein Entwurf bleibt geöffnet.'
           : 'Speichern fehlgeschlagen. Dein Entwurf ist noch geöffnet. Bitte versuche es erneut.', true);
     } finally {
       setBusy(false);
@@ -341,4 +368,114 @@ export function openRecipeEditor(row, { onSave, isAdmin, onAuthenticate }) {
   document.body.append(dialog);
   window.addEventListener('beforeunload', beforeLeave);
   dialog.showModal();
+}
+
+function editorMedia(form, imageLibrary) {
+  const input = form.elements.image;
+  const file = form.elements.imageFile;
+  const preview = form.querySelector('[data-image-preview]');
+  const status = form.querySelector('[data-image-status]');
+  const clear = form.querySelector('[data-clear-file]');
+  const library = form.querySelector('[data-image-library]');
+  const choice = form.querySelector('[data-image-choice]');
+  let loadedChoices = false;
+  let selected;
+  let objectURL;
+  let preparing = false;
+  let fileRequest = 0;
+  let previewRequest = 0;
+
+  async function showPreview() {
+    const request = ++previewRequest;
+    const url = objectURL || await resolveImage(input.value).catch(() => '');
+    if (request !== previewRequest) return;
+    preview.hidden = !url;
+    if (url) preview.src = url;
+    else preview.removeAttribute('src');
+  }
+
+  function clearFile({ discard = true } = {}) {
+    fileRequest++;
+    preparing = false;
+    if (discard) discardImage(selected);
+    selected = undefined;
+    if (objectURL) URL.revokeObjectURL(objectURL);
+    objectURL = undefined;
+    file.value = '';
+    clear.hidden = true;
+    setStatus(status);
+  }
+
+  file.addEventListener('change', async () => {
+    const chosen = file.files[0];
+    if (!chosen) return;
+    const request = ++fileRequest;
+    preparing = true;
+    setStatus(status, 'Foto wird vorbereitet …');
+    try {
+      const image = await prepareImage(chosen);
+      if (request !== fileRequest) return;
+      discardImage(selected);
+      if (objectURL) URL.revokeObjectURL(objectURL);
+      selected = image;
+      objectURL = URL.createObjectURL(image.blob);
+      clear.hidden = false;
+      setStatus(status, Math.ceil(image.blob.size / 1024) + ' KB nach Komprimierung');
+      showPreview();
+    } catch (error) {
+      if (request === fileRequest) {
+        file.value = '';
+        setStatus(status, error.message, true);
+      }
+    } finally {
+      if (request === fileRequest) preparing = false;
+    }
+  });
+  clear.addEventListener('click', () => {
+    clearFile();
+    showPreview();
+  });
+  input.addEventListener('input', () => {
+    clearFile();
+    previewRequest++;
+    if (!input.value || !safeAssetURL(input.value, 'image')) preview.hidden = true;
+  });
+  input.addEventListener('change', showPreview);
+  preview.addEventListener('error', () => {
+    if (!preview.hidden) setStatus(status, 'Das Bild kann gerade nicht als Vorschau angezeigt werden.', true);
+  });
+
+  library.addEventListener('toggle', async () => {
+    if (!library.open || loadedChoices) return;
+    loadedChoices = true;
+    choice.disabled = true;
+    try {
+      const seen = new Set();
+      for (const { recipe } of await imageLibrary()) {
+        if (!safeAssetURL(recipe.image, 'image') || seen.has(recipe.image)) continue;
+        seen.add(recipe.image);
+        choice.add(new Option(recipe.name, recipe.image));
+      }
+      choice.options[0].textContent = seen.size ? 'Auswählen' : 'Keine vorhandenen Bilder';
+    } catch {
+      choice.options[0].textContent = 'Die Bildauswahl konnte nicht geladen werden.';
+      loadedChoices = false;
+    } finally {
+      choice.disabled = false;
+    }
+  });
+  choice.addEventListener('change', () => {
+    if (!choice.value) return;
+    clearFile();
+    input.value = choice.value;
+    showPreview();
+  });
+
+  return {
+    get selected() { return selected; },
+    get preparing() { return preparing; },
+    preview: showPreview,
+    keep: () => clearFile({ discard: false }),
+    close: () => { previewRequest++; clearFile(); },
+  };
 }

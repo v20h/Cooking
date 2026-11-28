@@ -21,7 +21,8 @@ async function mockSupabase(context, sdkPath) {
     public_id: recipe.id, legacy_name: recipe.name, version: 1, deleted_at: null,
     updated_at: '2026-11-28T12:00:00Z', recipe,
   }] : []);
-  const state = { rows, failCatalogue: false, failSave: false, calls: [] };
+  const state = { rows, failCatalogue: false, failSave: false, calls: [], files: new Set() };
+  const fixture = await readFile(resolve(__dirname, '../Images/favicon.ico'));
   await context.route('**/supabase-config.js', route => route.fulfill({
     contentType: 'text/javascript',
     body: 'export const supabaseConfig = ' + JSON.stringify({
@@ -52,6 +53,31 @@ async function mockSupabase(context, sdkPath) {
     }
     if (url.pathname === '/auth/v1/logout') return send(204);
     if (url.pathname === '/rest/v1/rpc/kcooks_is_admin') return send(200, admin);
+    if (url.pathname === '/storage/v1/object/sign/recipe-media' && request.method() === 'POST') {
+      return send(200, request.postDataJSON().paths.map(path => ({
+        path, signedURL: state.files.has(path) && (admin || rows.some(row => !row.deleted_at && row.recipe.image === 'recipe-media/' + path))
+          ? '/object/sign/recipe-media/' + path + '?token=mock' : null,
+      })));
+    }
+    if (url.pathname.startsWith('/storage/v1/object/sign/recipe-media/') && request.method() === 'GET') {
+      return route.fulfill({ status: 200, headers, body: fixture, contentType: 'image/x-icon' });
+    }
+    if (url.pathname.startsWith('/storage/v1/object/recipe-media/') && request.method() === 'POST') {
+      if (!admin) return send(403, { statusCode: '403' });
+      const name = url.pathname.split('/').at(-1);
+      if (state.files.has(name)) return send(409, { statusCode: '409' });
+      assert.ok(request.postDataBuffer().length < 2 * 1024 * 1024);
+      state.files.add(name);
+      return send(200, { Key: 'recipe-media/' + name });
+    }
+    if (url.pathname === '/storage/v1/object/recipe-media' && request.method() === 'DELETE') {
+      assert.equal(admin, true);
+      const { prefixes } = request.postDataJSON();
+      prefixes.forEach(name => {
+        if (!rows.some(row => row.recipe.image === 'recipe-media/' + name)) state.files.delete(name);
+      });
+      return send(200, []);
+    }
     if (url.pathname === '/rest/v1/rpc/kcooks_save_recipe') {
       if (!admin) return send(403, { code: '42501' });
       if (state.failSave) return send(400, { code: 'MOCK' });

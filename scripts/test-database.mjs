@@ -60,6 +60,7 @@ try {
   const draft = { name: 'Karottensuppe', category: 'normal', instructions: 'Kochen.', ingredients: ['Karotten: 2'] };
   await as('anon');
   assert.equal(await value('select count(*)::int from public.recipes'), 515);
+  assert.equal(await value('select count(*)::int from public.recipe_catalogue'), 515);
   await assert.rejects(db.query(save, [key, draft, null]), { code: '42501' });
   await assert.rejects(db.exec("update public.recipes set deleted_at = now()"), { code: '42501' });
   await assert.rejects(db.exec('select * from public.recipe_revisions'), { code: '42501' });
@@ -96,7 +97,34 @@ try {
   assert.equal(await value(change, [key, 4, 'restore', 1]), 5);
   assert.deepEqual(await value('select recipe from public.recipes where recipe_key = $1', [key]), { ...draft, id: key });
   assert.equal(await value('select count(*)::int from public.recipe_revisions where recipe_key = $1', [key]), 4);
-  console.log('PostgreSQL: original collection, RLS, administrator saves, stale versions and revision recovery passed.');
+
+  const file = '00000000-0000-4000-8000-000000000004.webp';
+  const spare = '00000000-0000-4000-8000-000000000005.jpg';
+  const withImage = { ...draft, image: 'recipe-media/' + file };
+  const insertObject = "insert into storage.objects values ('recipe-media', $1, $2, now())";
+  await assert.rejects(db.query(save, [key, withImage, 5]), { code: '22023' });
+  await as('authenticated', visitor);
+  await assert.rejects(db.query(insertObject, [file, visitor]), { code: '42501' });
+  await as('authenticated', admin);
+  await assert.rejects(db.query(insertObject, ['file.svg', admin]), { code: '42501' });
+  await db.query(insertObject, [file, admin]);
+  await db.query(insertObject, [spare, admin]);
+  await as('anon');
+  assert.equal(await value('select count(*)::int from storage.objects'), 0);
+  await as('authenticated', admin);
+  assert.equal(await value(save, [key, withImage, 5]), 6);
+  await as('anon');
+  assert.equal(await value('select name from storage.objects'), file);
+  await as('authenticated', admin);
+  assert.equal(await value(change, [key, 6, 'delete', null]), 7);
+  await as('anon');
+  assert.equal(await value('select count(*)::int from storage.objects'), 0);
+  await as('authenticated', admin);
+  assert.equal(await value(change, [key, 7, 'restore', 5]), 8);
+  const removeObject = 'delete from storage.objects where name = $1';
+  assert.equal((await db.query(removeObject, [file])).affectedRows, 0);
+  assert.equal((await db.query(removeObject, [spare])).affectedRows, 1);
+  console.log('PostgreSQL: original collection, RLS, versioned writes, revision recovery and protected storage metadata passed.');
 } finally {
   await db.close();
 }

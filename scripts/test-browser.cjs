@@ -215,6 +215,55 @@ async function testFullEditor(browser, origin) {
   }
 }
 
+async function testImages(browser, origin) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const { mockSupabase } = require('./mock-supabase.cjs');
+  const state = await mockSupabase(context, process.env.SUPABASE_SDK_PATH);
+  try {
+    const row = state.rows[0];
+    const oldImage = row.recipe.image;
+    const page = await context.newPage();
+    await page.goto(origin + '/detail.html?id=' + row.public_id);
+    await login(page, 'admin@example.test');
+    await page.locator('#quickEdit').click();
+    await page.getByRole('button', { name: 'Alle Rezeptfelder bearbeiten' }).click();
+    const file = page.getByLabel('Foto hochladen');
+    await file.setInputFiles({ name: 'bad.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
+    await page.getByText('Wähle ein Foto im JPEG-', { exact: false }).waitFor();
+    await file.setInputFiles(resolve(root, oldImage));
+    await page.getByText(/KB nach Komprimierung/).waitFor();
+    assert.match(await page.getByAltText('Bildvorschau').getAttribute('src'), /^blob:/);
+    assert.equal(state.files.size, 0);
+    state.failSave = true;
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await page.getByText(/Speichern fehlgeschlagen/).waitFor();
+    assert.equal(state.files.size, 1);
+    assert.equal(row.recipe.image, oldImage);
+    state.failSave = false;
+    await page.getByRole('button', { name: 'Speichern' }).click();
+    await page.getByText('Rezept gespeichert.').waitFor();
+    assert.equal(state.files.size, 1);
+    assert.match(row.recipe.image, /^recipe-media\/[a-f0-9-]+\.(?:webp|jpg)$/);
+    await page.waitForFunction(() => document.querySelector('#detailImg')?.naturalWidth > 0);
+    assert.match(await page.locator('#detailImg').getAttribute('src'), /\/object\/sign\/recipe-media\//);
+    const publicPage = await browser.newPage();
+    try {
+      await mockSupabase(publicPage.context(), process.env.SUPABASE_SDK_PATH).then(publicState => {
+        publicState.rows[0].recipe.image = row.recipe.image;
+        publicState.files.add(row.recipe.image.split('/').at(-1));
+      });
+      await publicPage.goto(origin + '/detail.html?id=' + row.public_id);
+      await publicPage.waitForFunction(() => document.querySelector('#detailImg')?.naturalWidth > 0);
+      assert.equal(await publicPage.locator('#quickEdit').isVisible(), false);
+    } finally {
+      await publicPage.close();
+    }
+    console.log('Chromium: image type checks, compression preview, failed-save retry, replacement and public signed read passed.');
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -226,6 +275,7 @@ async function main() {
         await testAuth(browser, origin);
         await testQuickEdit(browser, origin);
         await testFullEditor(browser, origin);
+        await testImages(browser, origin);
       }
       console.log('Chromium: 515 recipes, images, duplicate URLs, pagination, search, filters, random, and mobile dark mode passed.');
     } finally {
