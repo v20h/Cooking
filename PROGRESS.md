@@ -62,14 +62,15 @@ Manage the existing GitHub Pages recipe collection from the website using Supaba
 - With the owner's authorization, moved **Kcooks Funktionstest – Karottensuppe** to the recoverable trash. Verified its retained row as an administrator and confirmed that it is hidden from the public API. An exact public readback matched all 515 original recipes after cleanup.
 - Release preflight confirmed the existing production site at `https://v20h.github.io/Cooking/` uses the branch-based Pages source from `main` at the repository root. The cutover guide now switches the source before merge. The Node, PostgreSQL and Chromium suites passed with the checked-in Supabase configuration enabled and browser tests isolated from the hosted service.
 - Pushed the feature branch and opened [draft pull request #1](https://github.com/v20h/Cooking/pull/1) for review. GitHub `main` remains at `cd245a7`.
+- The signed-in non-administrator HTTP check passed. Only the isolated Auth test session had its editing access paused. It could browse recipes, received no trash or revision rows, and was denied direct inserts and the save and trash operations. Verified the original database function, owner and grants against the pre-test fingerprint, confirmed the session regained editing access, and signed it out.
 
 ## Remaining work and limitations
 
-- A direct non-administrator API test with a separate signed-in test account and acceptance on a physical phone are pending. Production activation and deployment remain pending.
+- Production activation and deployment remain pending. Check the published site on a physical phone after cutover.
 - Active recipes reload on entry and when returning to the page. Open tabs in the same browser also receive change notifications. The site does not use cross-device push notifications.
 - Supabase-hosted images use five-minute signed URLs. Historical GitHub files and images were already public and remain in Git. An interrupted browser upload can leave an unused object if cleanup cannot run. The setup guide describes the reference audit and recovery procedure.
 - Existing sparsely populated recipes and atypical legacy field values were kept as supplied. Those records can be edited in place or explicitly imported.
 
 ## Next step
 
-Run the authenticated non-administrator API check with a confirmed test login that has no row in `recipe_admins`. Then follow the cutover steps in [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for draft pull request #1. Check the published site on a physical phone once the workflow succeeds.
+Follow the cutover steps in [SUPABASE_SETUP.md](SUPABASE_SETUP.md) for draft pull request #1. Switch Pages to GitHub Actions before merging and check the published site on a physical phone once the workflow succeeds.
