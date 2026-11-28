@@ -1,0 +1,28 @@
+# Kcooks Supabase progress
+
+## Objective
+
+Manage the existing GitHub Pages recipe collection from the website using Supabase. Preserve public browsing, the current visual design, existing URLs and the original JSON and images.
+
+## Architecture
+
+- Keep the framework-free GitHub Pages frontend. Enable Supabase only after migration verification. In Supabase mode a failed request shows a retry state.
+- Keep recipe properties in a JSONB document. Give each row an internal key and preserve the original public IDs, original names used in links and collection order.
+- Read active recipes with bounded, ordered queries. Use Supabase Auth and a database allowlist for administrator access. Save through version-checked database operations, with transactional revision history and soft deletion.
+- Continue using the GitHub image paths. Store new compressed images in Supabase Storage and keep older images available for revisions and duplicates.
+
+## Repository analysis and plan
+
+- Base is GitHub `v20h/Cooking` main at `cd245a7`. The original checkout at `D:\Coding\Cooking` retains its two uncommitted changes. The copied edits are also in a local stash.
+- `index.html`, `script.js` and `style.css` provide search, combined filters, categories, random selection and nine-card pagination. `detail.html`, `detail.js` and `common.js` provide named and ID-only detail links, checkable ingredients, screen wake lock and shared dark mode. The GitHub version has no portion calculator, so add one using the original ingredient strings.
+- `rezepte.json` is 869,969 bytes with 515 recipes and a blank-ID authoring template. IDs 25, 53 and 365 each identify two distinct recipes. Existing links use ID and name for disambiguation and ID-only links show the first match. Preserve all 515; report the template, which the current site excludes.
+- The ingredient list is an ordered array of strings, usually `Name: MengeEinheit`. Existing data includes empty ingredient lists, blank instructions, optional fields and legacy spellings or value types. Preserve them in migration and validate new recipe input separately. All existing local image paths resolve.
+- Implement database and permissions, migration and verification, public reads and auth, editor and creation, storage and duplication, recovery and import/export. Finish with local tests and a hosted acceptance checklist.
+
+## Test results and setup
+
+Schema inventory, duplicate analysis, and existing image-path checks completed against latest GitHub main. Hosted setup and end-to-end verification are pending because no Supabase project is configured.
+
+## Next step
+
+Implement the Supabase SQL migration and permission checks.
