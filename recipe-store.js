@@ -93,7 +93,9 @@ export async function saveRecipe(key, recipe, version = null) {
   const result = await query(client.rpc('kcooks_save_recipe', {
     p_key: key, p_recipe: recipe, p_version: version,
   }));
-  return Array.isArray(result) ? result[0] : result;
+  const row = Array.isArray(result) ? result[0] : result;
+  if (row?.recipe_key !== key || !row.recipe) throw new Error('Ungültige Antwort beim Speichern.');
+  return row;
 }
 
 let changeChannel;

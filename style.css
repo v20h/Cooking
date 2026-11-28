@@ -239,6 +239,30 @@ button:disabled { opacity: .35; cursor: default; }
 .work-status { color: var(--muted); font-size: 14px; margin: 0; overflow-wrap: anywhere; }
 .work-status[data-error="true"] { color: var(--accent); }
 .work-status:empty { display: none; }
+.recipe-editor { width: min(770px, calc(100% - 24px)); }
+.editor-fields { display: grid; gap: 18px; }
+.editor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.editor-note { color: var(--muted); font-size: 14px; margin: 0; }
+.editor-save { position: sticky; bottom: 0; background: var(--surface); padding-block: 10px 4px; display: grid; gap: 8px; border-top: 1px solid var(--border); }
+.ingredient-edit-list { list-style: none; padding: 0; margin: 0 0 10px; }
+.ingredient-edit-row {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(148px, 1.25fr) minmax(70px, 1fr) auto;
+  align-items: end; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--border);
+}
+.ingredient-quantity { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: end; gap: 4px; }
+.ingredient-order { display: flex; gap: 4px; }
+.ingredient-icon { min-width: 44px; min-height: 44px; padding: 0; font-size: 19px; }
+.portion-tools { display: grid; gap: 5px; margin-bottom: 10px; }
+.portion-tools .section-note { margin: 0; }
+.portion-stepper { display: flex; align-items: center; gap: 6px; }
+.portion-stepper input { width: min(88px, 100%); min-height: 44px; padding: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; text-align: center; }
+.portion-stepper input[aria-invalid="true"] { border-color: var(--accent); }
+.detail-actions { flex-wrap: wrap; }
+@media (max-width: 680px) {
+  .ingredient-edit-row { grid-template-columns: minmax(145px, 1.3fr) minmax(70px, 1fr); }
+  .ingredient-name, .ingredient-order { grid-column: 1 / -1; }
+  .ingredient-order { justify-content: flex-end; }
+}
 @media (max-width: 480px) {
   .header-actions:has(#accountButton:not([hidden])) > .back-link { display: none; }
 }

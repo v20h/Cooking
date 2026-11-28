@@ -21,7 +21,7 @@ async function mockSupabase(context, sdkPath) {
     public_id: recipe.id, legacy_name: recipe.name, version: 1, deleted_at: null,
     updated_at: '2026-11-28T12:00:00Z', recipe,
   }] : []);
-  const state = { rows, failCatalogue: false, calls: [] };
+  const state = { rows, failCatalogue: false, failSave: false, calls: [] };
   await context.route('**/supabase-config.js', route => route.fulfill({
     contentType: 'text/javascript',
     body: 'export const supabaseConfig = ' + JSON.stringify({
@@ -52,6 +52,16 @@ async function mockSupabase(context, sdkPath) {
     }
     if (url.pathname === '/auth/v1/logout') return send(204);
     if (url.pathname === '/rest/v1/rpc/kcooks_is_admin') return send(200, admin);
+    if (url.pathname === '/rest/v1/rpc/kcooks_save_recipe') {
+      if (!admin) return send(403, { code: '42501' });
+      if (state.failSave) return send(400, { code: 'MOCK' });
+      const { p_key, p_recipe, p_version } = request.postDataJSON();
+      const row = rows.find(row => row.recipe_key === p_key);
+      if (!row || row.deleted_at || row.version !== p_version) return send(409, { code: '40001' });
+      row.recipe = { ...p_recipe, id: row.public_id };
+      row.version++;
+      return send(200, row);
+    }
     if (url.pathname === '/rest/v1/recipe_catalogue' || url.pathname === '/rest/v1/recipes') {
       const catalogue = url.pathname.endsWith('recipe_catalogue');
       if (catalogue && state.failCatalogue) return send(400, { code: 'MOCK', message: 'Catalogue temporarily unavailable' });

@@ -77,17 +77,11 @@ async function testAuth(browser, origin) {
     assert.match(await page.locator('.card').first().getAttribute('href'), /key=legacy/);
     await page.goto(origin + '/detail.html?id=25&name=Ravioli-Lasagne+mit+Hackfleisch');
     await page.getByRole('heading', { name: 'Ravioli-Lasagne mit Hackfleisch' }).waitFor();
-    async function login(email) {
-      await page.getByRole('button', { name: 'Anmelden' }).click();
-      await page.getByLabel('E-Mail').fill(email);
-      await page.getByLabel('Passwort').fill('test-password');
-      await page.getByRole('dialog').getByRole('button', { name: 'Anmelden' }).click();
-    }
-    await login('visitor@example.test');
+    await login(page, 'visitor@example.test');
     await page.getByText('Dieses Konto hat keine Berechtigung zur Rezeptverwaltung.').waitFor();
     await page.getByRole('button', { name: 'Schließen' }).click();
     await page.getByRole('button', { name: 'Abmelden' }).click();
-    await login('admin@example.test');
+    await login(page, 'admin@example.test');
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.reload();
     await page.getByRole('button', { name: 'Abmelden' }).waitFor();
@@ -106,6 +100,67 @@ async function testAuth(browser, origin) {
   }
 }
 
+async function login(page, email) {
+      await page.getByRole('button', { name: 'Anmelden' }).click();
+      await page.getByLabel('E-Mail').fill(email);
+      await page.getByLabel('Passwort').fill('test-password');
+      await page.getByRole('dialog').getByRole('button', { name: 'Anmelden' }).click();
+    }
+
+async function testQuickEdit(browser, origin) {
+  const context = await browser.newContext({ viewport: { width: 360, height: 760 } });
+  const { mockSupabase } = require('./mock-supabase.cjs');
+  const state = await mockSupabase(context, process.env.SUPABASE_SDK_PATH);
+  try {
+    const page = await context.newPage();
+    const row = state.rows[0];
+    Object.assign(row.recipe, { portions: '4', ingredients: ['Karotten: 2', 'Salz: nach Geschmack'] });
+    const detailURL = origin + '/detail.html?id=' + row.public_id;
+    await page.goto(detailURL);
+    await page.locator('#portionInput').fill('6');
+    assert.equal(await page.locator('#detailZutaten li').first().textContent(), 'Karotten: 3');
+    assert.equal(await page.locator('#quickEdit').isVisible(), false);
+    await login(page, 'admin@example.test');
+    await page.locator('#quickEdit').click();
+    const editor = page.getByRole('dialog', { name: 'Rezept bearbeiten' });
+    const originalAmount = editor.getByLabel('Menge', { exact: true }).first();
+    assert.equal(await originalAmount.inputValue(), '2');
+    await editor.getByRole('button', { name: 'Menge erhöhen' }).first().click();
+    assert.equal(await originalAmount.inputValue(), '3');
+    assert.equal(await editor.evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth + 1), true);
+    assert.equal(row.recipe.ingredients[0], 'Karotten: 2');
+    state.failSave = true;
+    await editor.getByRole('button', { name: 'Speichern' }).click();
+    await editor.getByText(/Speichern fehlgeschlagen/).waitFor();
+    assert.equal(await originalAmount.inputValue(), '3');
+    state.failSave = false;
+    row.recipe.instructions = 'Andere Änderung.\nFertig!';
+    row.version++;
+    await editor.getByRole('button', { name: 'Speichern' }).click();
+    await editor.getByText(/anderen Gerät geändert/).waitFor();
+    await editor.getByRole('button', { name: 'Änderungen abgleichen' }).click();
+    await editor.getByText(/Änderungen abgeglichen/).waitFor();
+    assert.equal(await originalAmount.inputValue(), '3');
+    assert.match(await editor.getByLabel('Zubereitung', { exact: true }).inputValue(), /Andere Änderung/);
+    await editor.getByRole('button', { name: 'Speichern' }).click();
+    await page.getByText('Rezept gespeichert.').waitFor();
+    assert.equal(await page.locator('#detailZutaten li').first().textContent(), 'Karotten: 4,5');
+    assert.equal(row.recipe.ingredients[0], 'Karotten: 3');
+    await page.reload();
+    await page.locator('#detailZutaten li').first().waitFor();
+    assert.equal(await page.locator('#detailZutaten li').first().textContent(), 'Karotten: 3');
+    await page.locator('#quickEdit').click();
+    await originalAmount.fill('9');
+    page.once('dialog', dialog => dialog.dismiss());
+    await editor.getByRole('button', { name: 'Abbrechen' }).click();
+    assert.equal(await editor.isVisible(), true);
+    assert.equal(row.recipe.ingredients[0], 'Karotten: 3');
+    console.log('Chromium: mobile quick edit, display-only scaling, draft protection, failed save, concurrent rebase and refresh passed.');
+  } finally {
+    await context.close();
+  }
+}
+
 async function main() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -113,7 +168,10 @@ async function main() {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, headless: true });
     try {
       await testPublic(browser, origin);
-      if (process.env.SUPABASE_SDK_PATH) await testAuth(browser, origin);
+      if (process.env.SUPABASE_SDK_PATH) {
+        await testAuth(browser, origin);
+        await testQuickEdit(browser, origin);
+      }
       console.log('Chromium: 515 recipes, images, duplicate URLs, pagination, search, filters, random, and mobile dark mode passed.');
     } finally {
       await browser.close();

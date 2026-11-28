@@ -1,25 +1,41 @@
 import { escapeHTML, formatTime, icon, initTheme, labels } from './common.js';
 import { safeAssetURL } from './recipe-data.js';
 import { loadRecipe, watchRecipeChanges } from './recipe-store.js';
-import { initAccount } from './account.js';
+import { initAccount, setStatus } from './account.js';
+import { editorIsOpen, openRecipeEditor } from './recipe-editor.js';
+import { adjustAmount, multiplyIngredient, numericPortions } from './ingredients.js';
 
 initTheme();
-initAccount();
+const account = initAccount();
 document.querySelector('#brandIcon').innerHTML = icon('leaf');
 const container = document.querySelector('#detailContainer');
 let currentRow;
 let detailRequest = 0;
-let stopWakeLock = () => {};
+let wakeLock;
+let portionTarget;
+let portionBase;
+let displayedIngredients = [];
 
-function ingredientHTML(ingredient) {
+function ingredientText(ingredient) {
   const colon = ingredient.indexOf(':');
-  const text = colon < 0 ? escapeHTML(ingredient)
+  return colon < 0 ? escapeHTML(ingredient)
     : `<strong>${escapeHTML(ingredient.slice(0, colon))}</strong>${escapeHTML(ingredient.slice(colon))}`;
-  return `<li><label><input type="checkbox"><span>${text}</span></label></li>`;
 }
 
 function renderRecipe(recipe) {
-  stopWakeLock();
+  const keepScreenOn = wakeLock?.enabled;
+  wakeLock?.stop();
+  const checked = new Map();
+  container.querySelectorAll('#detailZutaten input').forEach((input, index) => {
+    const ingredient = displayedIngredients[index];
+    const same = checked.get(ingredient) ?? [];
+    same.push(input.checked);
+    checked.set(ingredient, same);
+  });
+  displayedIngredients = recipe.ingredients;
+  const base = numericPortions(recipe.portions);
+  if (portionBase !== base || portionTarget === undefined) portionTarget = base;
+  portionBase = base;
   document.title = `${recipe.name} · Kcooks`;
   const steps = recipe.instructions.split(/(?:\\n|\n)+/).map(step => step.trim()).filter(Boolean);
   const appURL = safeAssetURL(recipe.appLink, 'link');
@@ -32,25 +48,76 @@ function renderRecipe(recipe) {
         <div class="detail-intro"><p class="eyebrow">${escapeHTML(labels.category[recipe.category] || recipe.category)}</p><h1 id="myDetailHeading">${escapeHTML(recipe.name)}</h1>
           <p class="detail-subtitle">Ein gutes Essen beginnt mit einer guten Idee.<br>Schön, dass du diese ausprobierst.</p>
           <dl class="recipe-facts"><div><dt>Zubereitung</dt><dd>${icon('clock')}${formatTime(recipe.prepTime)}</dd></div><div><dt>Schwierigkeit</dt><dd>${escapeHTML(labels.level[recipe.level] || recipe.level || '–')}</dd></div><div><dt>Portionen</dt><dd>${escapeHTML(recipe.portions || '–')}</dd></div></dl>
-          <div class="detail-actions"><a class="button primary-button" href="#preparation">Los geht’s ${icon('arrow')}</a><button class="button" id="wakeLockButton" type="button" aria-pressed="false" hidden>Display anlassen</button></div>
+          <div class="detail-actions"><a class="button primary-button" href="#preparation">Los geht’s ${icon('arrow')}</a><button class="button" id="wakeLockButton" type="button" aria-pressed="false" hidden>Display anlassen</button><button class="button" id="quickEdit" type="button" data-recipe-admin hidden>Rezept bearbeiten</button></div>
           <p class="wake-status" id="wakeStatus" role="status"></p>
+          <p class="work-status" id="recipeActivity" role="status"></p>
         </div>
       </div>
       <div class="recipe-body">
-        <section class="ingredients-panel" aria-labelledby="ingredientsTitle"><p class="eyebrow">ALLES BEREITLEGEN</p><h2 id="ingredientsTitle">Zutaten</h2><p class="section-note">Was du schon hast, kannst du abhaken.</p><ul id="detailZutaten">${recipe.ingredients.map(ingredientHTML).join('')}</ul></section>
+        <section class="ingredients-panel" aria-labelledby="ingredientsTitle"><p class="eyebrow">ALLES BEREITLEGEN</p><h2 id="ingredientsTitle">Zutaten</h2><p class="section-note">Was du schon hast, kannst du abhaken.</p>
+          ${portionBase ? `<div class="portion-tools">
+            <label class="work-field" for="portionInput">Portionen berechnen</label>
+            <div class="portion-stepper"><button class="button ingredient-icon" type="button" data-portion-step="-1" aria-label="Weniger Portionen">−</button>
+              <input id="portionInput" type="text" inputmode="decimal" aria-describedby="portionNote">
+              <button class="button ingredient-icon" type="button" data-portion-step="1" aria-label="Mehr Portionen">+</button></div>
+            <p class="section-note" id="portionNote">Originalrezept für ${escapeHTML(recipe.portions)} Portionen</p>
+          </div>` : ''}
+          <ul id="detailZutaten">${recipe.ingredients.map(ingredient => `<li><label><input type="checkbox" ${checked.get(ingredient)?.shift() ? 'checked' : ''}><span>${ingredientText(ingredient)}</span></label></li>`).join('')}</ul>
+        </section>
         <section class="preparation-panel" id="preparation" aria-labelledby="preparationTitle"><p class="eyebrow">SCHRITT FÜR SCHRITT</p><h2 id="preparationTitle">So wird’s lecker.</h2><ol class="instruction-list" id="detailInstructions">${steps.map(step => `<li><p>${escapeHTML(step)}</p></li>`).join('')}</ol>${appURL ? `<a class="text-link source-link" href="${escapeHTML(appURL)}" target="_blank" rel="noopener noreferrer">Zum Originalrezept ${icon('arrow')}</a>` : ''}</section>
       </div>
     </article>`;
-  stopWakeLock = initWakeLock();
+  if (portionBase) initPortions(recipe.ingredients);
+  wakeLock = initWakeLock(keepScreenOn);
+  account.update(container);
+  container.querySelector('#quickEdit').addEventListener('click', () => {
+    if (!account.isAdmin) return;
+    openRecipeEditor(currentRow, { isAdmin: () => account.isAdmin, onSave: showSaved });
+  });
+}
+
+function initPortions(ingredients) {
+  const input = container.querySelector('#portionInput');
+  const minus = container.querySelector('[data-portion-step="-1"]');
+  function update() {
+    const amount = numericPortions(input.value);
+    input.setAttribute('aria-invalid', String(amount === null));
+    if (amount === null) return;
+    portionTarget = amount;
+    minus.disabled = amount <= 1;
+    container.querySelectorAll('#detailZutaten span').forEach((element, index) => {
+      element.innerHTML = ingredientText(multiplyIngredient(ingredients[index], amount / portionBase));
+    });
+  }
+  input.value = String(portionTarget).replace('.', ',');
+  input.addEventListener('input', update);
+  input.addEventListener('blur', () => {
+    if (numericPortions(input.value) === null) {
+      input.value = String(portionTarget).replace('.', ',');
+      update();
+    }
+  });
+  container.querySelectorAll('[data-portion-step]').forEach(button => button.addEventListener('click', () => {
+    input.value = adjustAmount(String(portionTarget), Number(button.dataset.portionStep));
+    update();
+  }));
+  update();
+}
+
+function showSaved(row) {
+  detailRequest++;
+  currentRow = row;
+  renderRecipe(row.recipe);
+  setStatus(container.querySelector('#recipeActivity'), 'Rezept gespeichert.');
 }
 
 // Keep the screen awake only when someone explicitly opts in while cooking.
-function initWakeLock() {
-  if (!('wakeLock' in navigator)) return () => {};
+function initWakeLock(keepScreenOn) {
+  if (!('wakeLock' in navigator)) return undefined;
   const button = document.querySelector('#wakeLockButton');
   const status = document.querySelector('#wakeStatus');
   let lock = null;
-  let enabled = false;
+  let enabled = Boolean(keepScreenOn);
   button.hidden = false;
   async function acquire() {
     try {
@@ -88,10 +155,14 @@ function initWakeLock() {
     if (enabled && !lock && document.visibilityState === 'visible') acquire();
   };
   document.addEventListener('visibilitychange', resume);
-  return () => {
-    enabled = false;
-    document.removeEventListener('visibilitychange', resume);
-    lock?.release().catch(() => {});
+  resume();
+  return {
+    get enabled() { return enabled; },
+    stop() {
+      enabled = false;
+      document.removeEventListener('visibilitychange', resume);
+      lock?.release().catch(() => {});
+    },
   };
 }
 
@@ -102,7 +173,7 @@ async function initialize() {
     const row = await loadRecipe(new URLSearchParams(location.search));
     if (request !== detailRequest) return;
     if (!row) {
-      stopWakeLock();
+      wakeLock?.stop();
       currentRow = null;
       container.innerHTML = '<div class="empty-state"><h1>Dieses Rezept finden wir leider nicht.</h1><p>In der Sammlung wartet bestimmt etwas Leckeres auf dich.</p><a class="button" href="index.html">Rezepte entdecken</a></div>';
       return;
@@ -112,7 +183,7 @@ async function initialize() {
     renderRecipe(row.recipe);
   } catch {
     if (request !== detailRequest) return;
-    stopWakeLock();
+    wakeLock?.stop();
     currentRow = null;
     container.innerHTML = '<div class="empty-state" role="alert"><h1>Das Rezept konnte nicht geladen werden.</h1><p>Bitte versuche es noch einmal.</p><button class="button" id="retryLoad" type="button">Erneut versuchen</button></div>';
     document.querySelector('#retryLoad').addEventListener('click', initialize);
@@ -123,5 +194,5 @@ async function initialize() {
 
 initialize();
 watchRecipeChanges(key => {
-  if (!key || !currentRow || key === currentRow.recipe_key) initialize();
+  if (!editorIsOpen() && (!key || !currentRow || key === currentRow.recipe_key)) initialize();
 });
